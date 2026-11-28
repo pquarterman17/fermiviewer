@@ -95,6 +95,12 @@ export default function ScaleBarCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, current, imgFactor]);
 
+  // Typed-but-unwritten length text is committed if the card unmounts (a
+  // removed input fires no blur). The closure is refreshed each render so it
+  // sees the latest text, unit and image.
+  const commitOnUnmount = useRef<(() => void) | null>(null);
+  useEffect(() => () => commitOnUnmount.current?.(), []);
+
   // Only show when the active image has pixel calibration
   if (!activeId || !meta || meta.pixel_size == null) return null;
 
@@ -161,6 +167,12 @@ export default function ScaleBarCard() {
         reseed();
       }
     },
+  };
+
+  commitOnUnmount.current = () => {
+    if (!dirty.current) return;
+    dirty.current = false;
+    store(valStr, physOf(valStr, selUnit));
   };
 
   const reset = () => {

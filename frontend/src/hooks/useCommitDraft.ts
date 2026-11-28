@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent } from "react";
 
 /** Commit-on-Enter/blur text buffer shared by the numeric fields.
@@ -16,6 +16,8 @@ import type { FocusEvent, KeyboardEvent } from "react";
  *    when the draft is invalid (it then reverts to `committed`).
  *  - `live` also commits on every keystroke (a live-preview field); an
  *    invalid keystroke simply writes nothing and stays in the buffer.
+ *  - Unmount: an edited, uncommitted draft is committed (removing a focused
+ *    input fires no blur), unless Esc just reverted it or it is unchanged.
  *  - A `committed` change this hook did not write (undo, Reset, a replaced
  *    draft) drops the buffer, so the field follows the store. */
 export function useCommitDraft(committed: string, commit: (draft: string) => string | null, live = false) {
@@ -34,7 +36,28 @@ export function useCommitDraft(committed: string, commit: (draft: string) => str
   };
   const edited = draft !== null && draft !== committed;
 
+  // Typed text not yet committed, kept in a ref so the unmount cleanup sees
+  // it even when a state update from the same batch has not rendered. It is
+  // cleared by every commit/revert path and when the buffer is dropped.
+  const pending = useRef<string | null>(null);
+  const latest = useRef({ committed, write });
+  useEffect(() => {
+    latest.current = { committed, write };
+  });
+  useEffect(() => {
+    if (draft === null) pending.current = null;
+  }, [draft]);
+  useEffect(
+    () => () => {
+      const text = pending.current;
+      pending.current = null;
+      if (text !== null && text !== latest.current.committed) latest.current.write(text);
+    },
+    [],
+  );
+
   const finish = (keepFocus: boolean) => {
+    pending.current = null;
     if (edited) {
       const accepted = write(draft);
       setDraft(keepFocus ? (accepted ?? committed) : null);
@@ -54,6 +77,7 @@ export function useCommitDraft(committed: string, commit: (draft: string) => str
         if (e.key === "Enter") finish(true);
         else if (e.key === "Escape" && edited) {
           e.stopPropagation();
+          pending.current = null;
           skipBlur.current = true;
           setDraft(null);
           e.currentTarget.blur();
@@ -62,6 +86,7 @@ export function useCommitDraft(committed: string, commit: (draft: string) => str
       onChange: (next: string) => {
         setDraft(next);
         if (live) write(next);
+        else pending.current = next;
       },
     },
   };
