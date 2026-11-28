@@ -281,13 +281,32 @@ def _watch_active() -> bool:
     return is_watch_active()
 
 
-app = create_app()
+_app: FastAPI | None = None
+
+
+def get_app() -> FastAPI:
+    """The process-wide app, built on first use. Not at import: building it
+    reads ``FV_API_TOKEN``, and an invalid one must not break ``--help`` or
+    ``--script`` (which never serve). ``uvicorn "fermiviewer.server:app"``
+    reaches this through the module ``__getattr__`` below."""
+    global _app
+    if _app is None:
+        _app = create_app()
+    return _app
+
+
+def __getattr__(name: str) -> FastAPI:
+    if name == "app":
+        return get_app()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # --desktop (pywebview) and --dev (Vite HMR) launch paths live in
 # server_launch.py — split out to respect the 500-line ceiling — and are
 # re-exported here so main() below and existing tests/monkeypatches keep
 # working unchanged.
 from fermiviewer.server_launch import (  # noqa: E402 — re-export
+    _exit_on_bad_token,
     _open_browser_later,  # noqa: F401
     _open_when_healthy,
     _run_desktop,
@@ -383,6 +402,8 @@ def main() -> None:
         script_inputs = ([args.dir] if args.dir else []) + args.inputs
         sys.exit(run_script(args.script, script_inputs, args.out))
 
+    _exit_on_bad_token()  # only a serving mode needs a usable FV_API_TOKEN
+
     # the Open dialog defaults here; an explicit dir always wins, otherwise
     # the launch cwd (but not for the headless sidecar, which runs
     # --no-browser from an install dir that holds no images)
@@ -445,7 +466,7 @@ def main() -> None:
     base = f"http://{host}:{port}"
     if dist is not None:
         if not args.no_browser:
-            _open_when_healthy(launch_url(base, app.state.api_token), host, port)
+            _open_when_healthy(launch_url(base, get_app().state.api_token), host, port)
             print(f"FermiViewer -> {base}   (press Ctrl+C to stop)")
         else:
             print(
@@ -460,7 +481,9 @@ def main() -> None:
     from fermiviewer.logredact import uvicorn_log_config
 
     server = uvicorn.Server(
-        uvicorn.Config(app, host=host, port=port, log_config=uvicorn_log_config())
+        uvicorn.Config(
+            get_app(), host=host, port=port, log_config=uvicorn_log_config()
+        )
     )
     _server = server
     _start_parent_watch(args.parent_pid)

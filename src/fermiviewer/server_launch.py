@@ -34,7 +34,27 @@ from fermiviewer.netprobe import _bind, _health_ok
 if TYPE_CHECKING:
     pass
 
-__all__ = ["_open_browser_later", "_open_when_healthy", "_run_desktop", "_run_dev"]
+__all__ = [
+    "_exit_on_bad_token",
+    "_open_browser_later",
+    "_open_when_healthy",
+    "_run_desktop",
+    "_run_dev",
+]
+
+
+def _exit_on_bad_token() -> None:
+    """A set but invalid ``FV_API_TOKEN`` is a clean one-line error and exit
+    status 2 when about to serve, not a ValueError traceback."""
+    import sys
+
+    from fermiviewer.auth import resolve_token
+
+    try:
+        resolve_token()
+    except ValueError as e:
+        print(f"Cannot start FermiViewer: {e}", file=sys.stderr)
+        raise SystemExit(2) from None
 
 
 def _open_browser_later(url: str, delay: float = 0.8) -> None:
@@ -131,7 +151,7 @@ def _run_desktop() -> None:
 
     server = uvicorn.Server(
         uvicorn.Config(
-            _srv.app,
+            _srv.get_app(),
             host=_srv._HOST,
             port=_srv._PORT,
             log_level="warning",
@@ -152,7 +172,7 @@ def _run_desktop() -> None:
         webview.create_window(
             "FermiViewer",
             # the launch URL: the index trades its token for the HttpOnly cookie
-            launch_url(f"http://{_srv._HOST}:{_srv._PORT}", _srv.app.state.api_token),
+            launch_url(f"http://{_srv._HOST}:{_srv._PORT}", _srv.get_app().state.api_token),
             width=1440,
             height=920,
             min_size=(1024, 700),

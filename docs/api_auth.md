@@ -100,7 +100,10 @@ curl -H "X-FermiViewer-Token: $FV_API_TOKEN" http://127.0.0.1:8000/api/session/l
 ```
 
 A user-supplied token must be at least 32 characters from
-`A-Z a-z 0-9 . _ ~ -`; fv refuses to start with a shorter or unsafe one.
+`A-Z a-z 0-9 . _ ~ -`; fv refuses to start with a shorter or unsafe one, with
+a one-line error and exit status 2. The token is read when the app is built
+(first use of `fermiviewer.server.get_app()`, or `uvicorn fermiviewer.server:app`),
+never at import, so a bad value does not affect `fv --help` or `fv --script`.
 The environment variable is readable only by processes of the same user, needs
 no file permissions, and leaves nothing on disk. (`fv --script` runs no server
 and needs no token.)
