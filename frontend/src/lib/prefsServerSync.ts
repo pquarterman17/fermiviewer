@@ -17,6 +17,7 @@
 
 import { sanitizePrefs } from "./prefs";
 import { onPrefsWritten } from "./prefsEvents";
+import { trySetItem } from "./safeStorage";
 import { useViewer } from "../store/viewer";
 
 export const PREFS_ENDPOINT = "/api/prefs";
@@ -82,7 +83,7 @@ function applyServerSlot(value: Record<string, unknown>): void {
   s.applying = true;
   try {
     const clean = sanitizePrefs(value);
-    localStorage.setItem(SLOT, JSON.stringify(clean));
+    trySetItem(SLOT, JSON.stringify(clean)); // best-effort: a full disk must not abort hydrate
     const st = useViewer.getState();
     st.setTheme(clean.theme);
     st.setAccent(clean.accent);
@@ -150,12 +151,14 @@ export async function startPrefsServerSync(): Promise<HydrateOutcome> {
   if (state !== s) return "offline"; // superseded by a newer start
   s.online = true;
 
-  if (held && !changedBeforeHydrate) {
-    applyServerSlot(held);
-    s.hydrated = true;
-    return "server";
+  try {
+    if (held && !changedBeforeHydrate) {
+      applyServerSlot(held);
+      return "server";
+    }
+  } finally {
+    s.hydrated = true; // whatever happened above, write-through must come alive
   }
-  s.hydrated = true;
   if (!localSlot()) return "empty";
   await put();
   return held ? "server" : "migrated";

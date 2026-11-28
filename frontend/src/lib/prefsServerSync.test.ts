@@ -98,4 +98,27 @@ describe("prefsServerSync", () => {
     await flushPrefsNow();
     expect(calls.some((c) => c.method === "PUT")).toBe(true);
   });
+
+  it("a full localStorage does not kill hydrate: it resolves and write-through still works", async () => {
+    vi.useFakeTimers();
+    const calls = mockFetch({ fv_prefs: { ...DEFAULTS, accent: "amber" } });
+    const real = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      k: string,
+      v: string,
+    ) {
+      if (k === "fv_prefs") throw new DOMException("full", "QuotaExceededError");
+      return real.call(this, k, v);
+    });
+    try {
+      expect(await startPrefsServerSync()).toBe("server");
+      expect(useViewer.getState().accent).toBe("amber"); // still applied live
+    } finally {
+      spy.mockRestore();
+    }
+    useViewer.getState().setDensity("comfy"); // hydrated, so this is written through
+    await vi.advanceTimersByTimeAsync(PREFS_PUT_DEBOUNCE_MS + 10);
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
 });
