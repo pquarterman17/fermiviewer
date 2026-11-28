@@ -104,8 +104,9 @@ _LOCKED_HEAD = (
 )
 _LOCKED_TAIL = (
     "<p>Relaunch it with <code>fv</code> and it opens a fresh window. On a "
-    "machine with no browser (SSH, headless), run <code>fv --print-url</code> and open "
-    "the URL it prints; that URL contains a secret, so do not share it.</p></body></html>"
+    "machine with no browser (SSH, headless), run <code>fv --print-url</code> "
+    "and open the URL in the file it names; that URL contains a secret, so "
+    "do not share it.</p></body></html>"
 )
 _LOCKED_MISSING = (
     _LOCKED_HEAD + "<p>This page needs the launch link FermiViewer made.</p>" + _LOCKED_TAIL

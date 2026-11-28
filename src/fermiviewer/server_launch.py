@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fermiviewer.auth import DEV_BOOTSTRAP_PATH, ensure_launch_token, launch_url
-from fermiviewer.browser_open import open_launch_url
+from fermiviewer.browser_open import open_launch_url, write_launch_url_file
 from fermiviewer.netprobe import _bind, _health_ok
 
 if TYPE_CHECKING:
@@ -52,14 +52,27 @@ def _open_launch(url: str) -> None:
     """Open the launch URL via a private temp file (never argv: ``ps`` shows
     it) and, if no browser could be asked, say how to get in instead."""
     if not open_launch_url(url):
-        print("Could not open a browser; run `fv --print-url` and open the URL it prints.")
+        print(
+            "Could not open a browser; run `fv --print-url` and open the URL "
+            "in the file it names."
+        )
+
+
+def _announce_url_file(url: str) -> None:
+    """``--print-url``: the token-bearing URL goes to a private file; only its
+    path is printed, so logs that capture stdout never hold the token."""
+    path = write_launch_url_file(url)
+    if path is None:
+        print("  could not write the launch URL file")
+    else:
+        print(f"  launch URL (contains the API token) written to {path} (0600, deleted on exit)")
 
 
 def _announce_launch(base: str, url: str, *, no_browser: bool, print_url: bool) -> None:
     """The startup banner. The token-bearing ``url`` is printed only on request."""
     print(f"FermiViewer -> {base}   (press Ctrl+C to stop)")
     if print_url:
-        print(f"  launch URL (contains the API token -- sensitive): {url}")
+        _announce_url_file(url)
     elif no_browser:
         print(
             "  no browser opened: run with --print-url to print the launch URL, "
@@ -113,9 +126,9 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--print-url",
         action="store_true",
-        help="print the full launch URL, which CONTAINS THE API TOKEN, for "
-        "headless/SSH use (the browser is otherwise opened without it ever "
-        "reaching argv or stdout). Treat the output as a secret",
+        help="for headless/SSH use: write the launch URL, which CONTAINS THE "
+        "API TOKEN, to a private 0600 file and print that file's path (the "
+        "token itself never reaches argv or stdout)",
     )
     parser.add_argument(
         "--no-auto-shutdown",
@@ -354,7 +367,7 @@ def _run_dev(*, print_url: bool = False) -> None:
     bootstrap = launch_url(f"http://localhost:{VITE_PORT}", token, DEV_BOOTSTRAP_PATH)
     print(f"FermiViewer dev UI -> {redact(bootstrap)}")
     if print_url:
-        print(f"  launch URL (contains the API token -- sensitive): {bootstrap}")
+        _announce_url_file(bootstrap)
     _open_browser_later(bootstrap, delay=2.0, proceed=lambda: not vite_dead.is_set())
     try:
         uvicorn.run(

@@ -21,7 +21,7 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
-__all__ = ["LAUNCH_FILE_TTL_S", "open_launch_url"]
+__all__ = ["LAUNCH_FILE_TTL_S", "open_launch_url", "write_launch_url_file"]
 
 # How long the file lives. The browser reads it within a second or two of
 # starting; a cold browser start is the slow case this covers.
@@ -70,3 +70,23 @@ def open_launch_url(
     timer.start()
     open_it(page.as_uri())
     return True
+
+
+def write_launch_url_file(url: str) -> Path | None:
+    """Write ``url`` to a 0600 file in a private (0700) temp directory and
+    return its path, or None on failure. ``--print-url`` prints this path,
+    never the URL: stdout can end up in logs. Deleted when the server exits."""
+    try:
+        folder = Path(tempfile.mkdtemp(prefix="fv-launch-"))  # mode 0700
+    except OSError:
+        return None
+    path = folder / "launch-url.txt"
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(url + "\n")
+    except OSError:
+        shutil.rmtree(folder, ignore_errors=True)
+        return None
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return path

@@ -55,7 +55,7 @@ them (`docs/api-reference.md` is generated from `fermiviewer.api`).
 | Run mode | What opens the launch URL |
 |---|---|
 | `fv` | The browser tab fv opens, via a private temp file (below). fv does not print the token. |
-| `fv --no-browser` (headless sidecar) | Nothing. Use `--print-url`, or open `http://127.0.0.1:<port>/?token=$FV_API_TOKEN` yourself when you set the variable. |
+| `fv --no-browser` (headless sidecar) | Nothing. Use `--print-url` (prints a private file's path), or open `http://127.0.0.1:<port>/?token=$FV_API_TOKEN` yourself when you set the variable. |
 | `fv --desktop` | The pywebview window loads the launch URL. |
 | Tauri shell | The shell generates the token, passes it to the sidecar as `FV_API_TOKEN`, and navigates to the launch URL. It never adopts a server that is already running, because it cannot know that server's token. Before navigating it also checks (`try_wait()`) that its own sidecar is still alive: a healthy answer from a port whose child has exited comes from another process, so the shell shows an error instead of sending it the token. |
 | `fv --dev` | See below. |
@@ -70,10 +70,11 @@ opens that `file://` path. The file is deleted 30 seconds later (and at exit).
 So the token never reaches argv or stdout. If the file cannot be written, fv
 opens nothing and says so; it never falls back to a token-bearing argv.
 
-For headless or SSH use, `fv --print-url` prints the full launch URL. **That
-URL contains the API token: treat the output as a secret** (do not paste it
-into a bug report or keep it in shell history or CI logs). With `--dev` the
-flag prints the bootstrap URL unredacted.
+For headless or SSH use, `fv --print-url` writes the full launch URL to a 0600
+file in a private (0700) temp directory and prints only that file's path; the
+file is deleted when the server exits. **The URL contains the API token: treat
+it as a secret** (do not paste it into a bug report or a log). With `--dev` the
+file holds the bootstrap URL.
 
 The locked page (401 for `/` without a valid token) tells the user to relaunch
 `fv`, or run `fv --print-url`. A `?token=` that does not match gets a variant

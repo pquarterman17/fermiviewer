@@ -93,7 +93,12 @@ def test_banner_hides_the_token_unless_asked(capsys) -> None:
     assert TOKEN not in quiet and "--print-url" in quiet
     server_launch._announce_launch("http://127.0.0.1:8000", URL, no_browser=True, print_url=True)
     loud = capsys.readouterr().out
-    assert URL in loud and "sensitive" in loud
+    assert TOKEN not in loud
+    path = Path(loud.split("written to ")[1].split(" ")[0])
+    assert path.read_text().strip() == URL
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+        assert path.parent.stat().st_mode & 0o777 == 0o700
 
 
 def test_dev_print_url_flag(monkeypatch, capsys) -> None:
@@ -112,4 +117,7 @@ def test_dev_print_url_flag(monkeypatch, capsys) -> None:
     monkeypatch.setattr(server_launch, "_open_browser_later", lambda url, delay, proceed=None: None)
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
     server_launch._run_dev(print_url=True)
-    assert f"token={TOKEN}" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert TOKEN not in out
+    path = Path(out.split("written to ")[1].split(" ")[0])
+    assert f"token={TOKEN}" in path.read_text()
