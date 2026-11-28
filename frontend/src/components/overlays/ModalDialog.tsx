@@ -1,12 +1,20 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
 
+import { currentMenuOrigin, focusMenuOrStage } from "../../lib/dialogFocus";
+import { useEscapeLayer } from "../../lib/escapeStack";
 import { MODAL_BACKDROP } from "../../styles/zLayers";
+import {
+  DialogGuardProvider,
+  DiscardBar,
+  useDiscardGuard,
+} from "./DiscardGuard";
 
 const FOCUSABLE = [
   "button:not([disabled])",
@@ -28,11 +36,7 @@ function isVisible(el: HTMLElement): boolean {
   // to be looked for explicitly. Deliberately avoids offsetParent: it is null
   // for position:fixed subtrees and always null in jsdom, which has no layout.
   if (getComputedStyle(el).visibility !== "visible") return false;
-  for (
-    let node: HTMLElement | null = el;
-    node;
-    node = node.parentElement
-  ) {
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
     if (getComputedStyle(node).display === "none") return false;
   }
   return true;
@@ -50,6 +54,10 @@ interface ModalDialogProps {
   className: string;
   onClose: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /** Ask before an edited dialog is dismissed by a backdrop click. Escape is an
+   *  explicit cancel and never asks. A dialog that saves as you go has nothing
+   *  to discard and passes false. */
+  guardDiscard?: boolean;
   style?: React.CSSProperties;
 }
 
@@ -60,12 +68,30 @@ export default function ModalDialog({
   className,
   onClose,
   onKeyDown,
+  guardDiscard = true,
   style,
 }: ModalDialogProps) {
+  const guard = useDiscardGuard(onClose, guardDiscard);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const guardApi = useMemo(
+    () => ({ markClean: guard.markClean }),
+    [guard.markClean],
+  );
+  // Escape is an explicit cancel: it closes without asking. With the
+  // "Discard your changes?" bar showing it means Keep editing. Registered on
+  // the modal layer so one Escape reaches only this dialog, wherever focus is.
+  const escape = () => {
+    if (guard.asking) guard.keepEditing();
+    else onClose();
+    return true;
+  };
+  useEscapeLayer("modal", escape);
   const previousFocus = useRef<HTMLElement | null>(null);
+  const openedFromMenu = useRef<string | null>(null);
 
   useEffect(() => {
+    openedFromMenu.current = currentMenuOrigin();
+    const dialogNode = dialogRef.current;
     previousFocus.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -82,8 +108,22 @@ export default function ModalDialog({
       // Only restore to a node that is still in the document and rendered;
       // focus() on a detached element silently drops focus to <body>.
       const previous = previousFocus.current;
-      if (previous && previous.isConnected && isVisible(previous)) {
+      if (
+        previous &&
+        previous !== document.body &&
+        previous.isConnected &&
+        isVisible(previous)
+      ) {
         previous.focus();
+      } else if (
+        !document.activeElement ||
+        document.activeElement === document.body ||
+        !document.activeElement.isConnected ||
+        dialogNode?.contains(document.activeElement)
+      ) {
+        // the opener is gone (a menu entry leaves with its dropdown): land on
+        // that menu's bar button, or the main stage, not <body>
+        focusMenuOrStage(openedFromMenu.current);
       }
     };
   }, []);
@@ -94,7 +134,7 @@ export default function ModalDialog({
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      escape();
       return;
     }
     if (event.key !== "Tab") return;
@@ -122,7 +162,7 @@ export default function ModalDialog({
   };
 
   const handleBackdrop = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) onClose();
+    if (event.target === event.currentTarget) guard.dismiss();
   };
 
   return (
@@ -140,8 +180,12 @@ export default function ModalDialog({
         aria-label={ariaLabel}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
+        {...guard.editProps}
       >
-        {children}
+        <DialogGuardProvider value={guardApi}>{children}</DialogGuardProvider>
+        {guard.asking && (
+          <DiscardBar onKeep={guard.keepEditing} onDiscard={onClose} />
+        )}
       </div>
     </div>
   );

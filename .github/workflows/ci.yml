@@ -4,11 +4,26 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The full backend matrix (every OS x every supported Python) runs nightly
+  # and on demand. PRs and main pushes run only the four legs that branch
+  # protection requires (see the matrix below), so the breadth check is
+  # deferred to here rather than paid on every push.
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
 
 # Least privilege: CI only checks out and tests — it never writes to the
 # repo, so the GITHUB_TOKEN needs read-only contents (CodeQL hardening).
 permissions:
   contents: read
+
+# A newer push to the same PR supersedes the older run; cancel it rather
+# than let both burn runner minutes. Every other trigger (main pushes,
+# nightly schedule, manual dispatch) gets a unique group keyed on run_id, so
+# runs never share a group and a pending run is never replaced.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -16,15 +31,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # PRs and main pushes: 2 OS x 2 Python = the four legs that branch
+        # protection requires by name ("backend (<os>, <python>)"). Their
+        # context names must not change, or required checks never report and
+        # PRs wait forever, so do not trim this set further without updating
+        # the branch-protection rules first.
+        # Nightly and manual runs: the full 3 OS x 4 Python matrix.
         # 3.11 = supported floor, 3.14 = latest; the floor catches accidental
-        # use of newer-Python stdlib features outside a version guard
-        python: ["3.11", "3.12", "3.13", "3.14"]
+        # use of newer-Python stdlib features outside a version guard.
+        os: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+          || '["ubuntu-latest", "windows-latest"]') }}
+        python: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["3.11", "3.12", "3.13", "3.14"]'
+          || '["3.11", "3.13"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - name: Sync deps
         run: uv sync --group dev
       # Lint + type-check ONCE, pinned to 3.13: matches local dev, and the
@@ -50,9 +79,12 @@ jobs:
         # number runs lower and is not the right basis for this gate either
         # way. The gate stays pinned at 82 with headroom for normal churn —
         # do not raise it from a local coverage reading.
-        run: uv run pytest -v --cov=fermiviewer --cov-report=term-missing --cov-fail-under=82
+        run: uv run pytest -v -n auto --cov=fermiviewer --cov-report=term-missing --cov-fail-under=82
 
   frontend:
+    # Not on the nightly schedule: the nightly run is the backend breadth
+    # probe. Push, PR and manual runs keep the frontend job.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -64,8 +96,12 @@ jobs:
           # single source of truth: .nvmrc at the repo root (volta pins the
           # exact patch in frontend/package.json; engines there must agree)
           node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Install
         run: npm ci
+      - name: Lint (eslint, zero warnings)
+        run: npm run lint
       - name: Unit tests (vitest)
         run: npm test
       - name: Build (includes typecheck)

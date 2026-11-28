@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listWorkspaces } from "../../lib/api";
+import { registerEscape } from "../../lib/escapeStack";
 import { useViewer } from "../../store/viewer";
 import WorkspaceSwitcher from "./WorkspaceSwitcher";
 
@@ -60,5 +61,22 @@ describe("WorkspaceSwitcher menu", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(screen.queryByRole("menu", { name: "Workspaces" })).toBeNull();
     expect(trigger).toHaveFocus();
+  });
+
+  it("Escape with the menu open but focus elsewhere closes it and nothing behind", async () => {
+    const behind = vi.fn(() => true);
+    const off = registerEscape("tool", behind);
+    render(<WorkspaceSwitcher />);
+    fireEvent.click(screen.getByRole("button", { name: "Alpha" }));
+    await screen.findByRole("menu", { name: "Workspaces" });
+    (document.activeElement as HTMLElement).blur();
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(behind).not.toHaveBeenCalled();
+    off();
   });
 });

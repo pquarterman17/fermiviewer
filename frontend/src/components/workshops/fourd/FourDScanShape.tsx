@@ -29,10 +29,15 @@ export default function FourDScanShape({
   // Seed from whatever the dataset currently claims, and re-seed when the
   // selection or the applied shape changes — a stale 1×12 sitting in the
   // fields after a successful 3×4 reads as "the reshape did not take".
+  const metaId = meta?.id;
+  const scanRows = meta?.scan_shape[0];
+  const scanCols = meta?.scan_shape[1];
   useEffect(() => {
-    setRows(meta ? String(meta.scan_shape[0]) : "");
-    setCols(meta ? String(meta.scan_shape[1]) : "");
-  }, [meta?.id, meta?.scan_shape[0], meta?.scan_shape[1]]);
+    setRows(scanRows !== undefined ? String(scanRows) : "");
+    setCols(scanCols !== undefined ? String(scanCols) : "");
+    // metaId is a trigger only: re-seed when the selection changes even if
+    // the new dataset happens to share the previous scan shape.
+  }, [metaId, scanRows, scanCols]);
 
   // `scan_shape_from_file` defaults TRUE when absent: a meta that does not
   // say a raster is a guess must not be offered a re-raster.

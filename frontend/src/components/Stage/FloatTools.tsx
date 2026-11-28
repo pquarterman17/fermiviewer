@@ -1,9 +1,50 @@
+import { useLayoutEffect, useRef } from "react";
+
+import { usePrefs } from "../../hooks/usePrefs";
 import { applyGeometry, cropToRoi } from "../../lib/stageOps";
 import { useStageInfo } from "../../store/stage";
 import { useViewer } from "../../store/viewer";
 import Icon, { type IconName } from "../icons/Icon";
 
+/** CSS custom property FloatTools publishes on its parent (the stage): the
+ *  y of the toolbar's bottom edge, in stage px. The capture banner and scale
+ *  chip anchor below it, so they follow a toolbar that grows (labels on) or
+ *  wraps (narrow stage) instead of assuming a one-row height. */
+export const TOOLS_BOTTOM_VAR = "--fvd-tools-bottom";
+
+/** Bottom edge of `el` relative to the top of `parent`, rounded up so the
+ *  dependants never start inside the toolbar's last pixel row. */
+export function toolbarBottom(el: HTMLElement, parent: HTMLElement): number {
+  return Math.ceil(
+    el.getBoundingClientRect().bottom - parent.getBoundingClientRect().top,
+  );
+}
+
 export function FloatTools() {
+  const toolsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = toolsRef.current;
+    const parent = el?.parentElement;
+    if (!el || !parent) return;
+    const publish = () =>
+      parent.style.setProperty(TOOLS_BOTTOM_VAR, `${toolbarBottom(el, parent)}px`);
+    publish();
+    if (typeof ResizeObserver === "undefined") {
+      return () => parent.style.removeProperty(TOOLS_BOTTOM_VAR);
+    }
+    // the toolbar reflows with the stage width and the labels pref; the
+    // stage itself resizes with the window and the side panels
+    const ro = new ResizeObserver(publish);
+    ro.observe(el);
+    ro.observe(parent);
+    return () => {
+      ro.disconnect();
+      parent.style.removeProperty(TOOLS_BOTTOM_VAR);
+    };
+  }, []);
+  const showLabels = usePrefs().showToolbarLabels;
+  const lbl = (t: string) =>
+    showLabels ? <span className="fvd-tool-label">{t}</span> : null;
   const activeId = useViewer((s) => s.activeId);
   const captureMode = useViewer((s) => s.captureMode);
   const setCaptureMode = useViewer((s) => s.setCaptureMode);
@@ -53,7 +94,8 @@ export function FloatTools() {
 
   return (
     <div
-      className="fvd-glass fvd-float-tools"
+      ref={toolsRef}
+      className={`fvd-glass fvd-float-tools${showLabels ? " fvd-float-tools--labels" : ""}`}
       role="toolbar"
       aria-label="Image and measurement tools"
       onPointerDown={(e) => e.stopPropagation()}
@@ -71,6 +113,7 @@ export function FloatTools() {
             onClick={onClick}
           >
             <Icon name={icon} />
+            {lbl(label)}
           </button>
         );
       })}
@@ -89,6 +132,7 @@ export function FloatTools() {
             onClick={onClick}
           >
             <Icon name={icon} />
+            {lbl(label)}
           </button>
         );
       })}
@@ -101,6 +145,7 @@ export function FloatTools() {
         onClick={() => cropToRoi()}
       >
         <Icon name="crop" />
+        {lbl("Crop to ROI")}
       </button>
       <button
         className={`fvd-tool-btn${captureMode === "crop-save" ? " active" : ""}`}
@@ -111,6 +156,7 @@ export function FloatTools() {
         onClick={mode("crop-save")}
       >
         <Icon name="save-crop" />
+        {lbl("Save Cropped Region")}
       </button>
       <span className="fvd-tool-sep" aria-hidden="true" />
       {/* A disabled control swallows pointer events, so while compare is
@@ -140,6 +186,7 @@ export function FloatTools() {
           onClick={() => startSideBySide()}
         >
           <Icon name="compare" />
+          {lbl("Side-by-side compare")}
         </button>
       </span>
       <span className="fvd-tool-sep" aria-hidden="true" />
@@ -153,6 +200,7 @@ export function FloatTools() {
           }}
         >
           <Icon name="delete" />
+          {lbl("Delete last annotation")}
         </button>
       )}
       {isDerived && (
@@ -165,6 +213,7 @@ export function FloatTools() {
           }}
         >
           <Icon name="reset" />
+          {lbl("Reset to original pixels")}
         </button>
       )}
     </div>

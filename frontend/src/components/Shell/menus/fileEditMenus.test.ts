@@ -31,6 +31,8 @@ describe("recentImagesEntry", () => {
     expect(entry.label).toBe("Recent Images");
     expect(entry.disabled).toBe(true);
     expect(entry.submenu).toBeUndefined();
+    // images may well be open (recents only counts files opened by path)
+    expect(entry.disabledReason).toBe("No recently opened files");
   });
 
   it("is disabled on corrupt localStorage instead of throwing", () => {

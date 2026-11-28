@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { registerEscape } from "../../lib/escapeStack";
 import DesktopMenus, { type MenuEntry } from "./DesktopMenus";
 
 const action = vi.fn();
@@ -58,7 +59,11 @@ describe("DesktopMenus keyboard navigation", () => {
     await waitFor(() => expect(alpha).toHaveFocus());
     expect(recent).toHaveAttribute("aria-expanded", "true");
 
+    // the disabled entry is a real stop (aria-disabled), not skipped
     fireEvent.keyDown(alpha, { key: "ArrowDown" });
+    const unavailable = screen.getByRole("menuitem", { name: "Unavailable" });
+    expect(unavailable).toHaveFocus();
+    fireEvent.keyDown(unavailable, { key: "ArrowDown" });
     expect(screen.getByRole("menuitem", { name: "Beta" })).toHaveFocus();
     fireEvent.keyDown(screen.getByRole("menuitem", { name: "Beta" }), {
       key: "ArrowLeft",
@@ -230,13 +235,195 @@ describe("DesktopMenus keyboard navigation", () => {
     fireEvent.keyDown(open, { key: "ArrowRight" });
 
     const edit = screen.getByRole("menuitem", { name: "Edit" });
-    const preferences = await screen.findByRole("menuitem", {
-      name: "Preferences",
-    });
-    await waitFor(() => expect(preferences).toHaveFocus());
+    // Edit's first entry (Undo) is disabled but still takes focus
+    const undo = await screen.findByRole("menuitem", { name: "Undo" });
+    await waitFor(() => expect(undo).toHaveFocus());
+    fireEvent.keyDown(undo, { key: "ArrowDown" });
+    const preferences = screen.getByRole("menuitem", { name: "Preferences" });
+    expect(preferences).toHaveFocus();
     expect(edit).toHaveAttribute("aria-expanded", "true");
     fireEvent.keyDown(preferences, { key: "Escape" });
     expect(edit).toHaveFocus();
     expect(screen.queryByRole("menu", { name: "Edit" })).toBeNull();
+  });
+});
+
+describe("DesktopMenus Alt+letter and F10", () => {
+  it("Alt+F opens File and focuses its first entry", async () => {
+    render(<DesktopMenus menus={menus} />);
+    const event = new KeyboardEvent("keydown", { key: "f", altKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(await screen.findByRole("menu", { name: "File" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Open" })).toHaveFocus());
+  });
+
+  it("Alt+E switches to Edit, and Alt plus an unknown letter does nothing", async () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "f", altKey: true });
+    fireEvent.keyDown(window, { key: "e", altKey: true });
+    expect(await screen.findByRole("menu", { name: "Edit" })).toBeVisible();
+    expect(screen.queryByRole("menu", { name: "File" })).toBeNull();
+    const other = new KeyboardEvent("keydown", { key: "q", altKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(other);
+    expect(other.defaultPrevented).toBe(false);
+  });
+
+  it("ignores Alt chords that also hold Ctrl, Meta or Shift", () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "f", altKey: true, ctrlKey: true });
+    fireEvent.keyDown(window, { key: "f", altKey: true, shiftKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("F10 focuses the menu bar without opening a menu", () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "F10" });
+    expect(screen.getByRole("menuitem", { name: "File" })).toHaveFocus();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it.each(["input", "textarea", "select"])(
+    "does not hijack Alt+letter or F10 while typing in a %s",
+    (tag) => {
+      render(
+        <>
+          <DesktopMenus menus={menus} />
+          {tag === "input" ? <input aria-label="field" /> : null}
+          {tag === "textarea" ? <textarea aria-label="field" /> : null}
+          {tag === "select" ? <select aria-label="field" /> : null}
+        </>,
+      );
+      const field = screen.getByLabelText("field");
+      field.focus();
+      const alt = new KeyboardEvent("keydown", { key: "f", altKey: true, bubbles: true, cancelable: true });
+      field.dispatchEvent(alt);
+      const f10 = new KeyboardEvent("keydown", { key: "F10", bubbles: true, cancelable: true });
+      field.dispatchEvent(f10);
+      expect(alt.defaultPrevented).toBe(false);
+      expect(f10.defaultPrevented).toBe(false);
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(field).toHaveFocus();
+    },
+  );
+
+  it("does not hijack Alt+letter inside a contentEditable", () => {
+    render(
+      <>
+        <DesktopMenus menus={menus} />
+        <div data-testid="ce" contentEditable suppressContentEditableWarning />
+      </>,
+    );
+    const ce = screen.getByTestId("ce");
+    // jsdom does not implement isContentEditable; mirror the browser getter.
+    Object.defineProperty(ce, "isContentEditable", { value: true });
+    fireEvent.keyDown(ce, { key: "f", altKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("matches Alt+letter by physical key on a non-Latin layout", async () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "а", code: "KeyF", altKey: true });
+    expect(await screen.findByRole("menu", { name: "File" })).toBeVisible();
+  });
+
+  it("ignores AltGr chords (AltGraph state or ctrl+alt)", () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", altKey: true, modifierAltGraph: true });
+    fireEvent.keyDown(window, { key: "ƒ", code: "KeyF", altKey: true, ctrlKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("ignores Alt+letter while a context menu is open", () => {
+    render(
+      <>
+        <DesktopMenus menus={menus} />
+        <div role="menu" aria-label="Context">
+          <button role="menuitem">Item</button>
+        </div>
+      </>,
+    );
+    const ev = new KeyboardEvent("keydown", { key: "f", altKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("menu", { name: "File" })).toBeNull();
+  });
+
+  it("Escape with a dropdown open but focus elsewhere closes it and nothing behind", () => {
+    const behind = vi.fn(() => true);
+    const off = registerEscape("tool", behind);
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "File" }), { key: "ArrowDown" });
+    expect(screen.getByRole("menu", { name: "File" })).toBeVisible();
+    (document.activeElement as HTMLElement).blur();
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(behind).not.toHaveBeenCalled();
+    off();
+  });
+
+  describe("leaving the menu bar", () => {
+    it("returns focus to the previous element after a command runs", () => {
+      const run = vi.fn();
+      render(
+        <>
+          <button>Before</button>
+          <DesktopMenus menus={{ File: [{ label: "Open", action: run }] }} />
+        </>,
+      );
+      const before = screen.getByRole("button", { name: "Before" });
+      before.focus();
+      fireEvent.keyDown(window, { key: "f", altKey: true });
+      return waitFor(() => expect(screen.getByRole("menuitem", { name: "Open" })).toHaveFocus()).then(() => {
+        fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+        expect(run).toHaveBeenCalledOnce();
+        expect(before).toHaveFocus();
+      });
+    });
+
+    it("does not leave focus on the menu-bar button after a command with no previous element", () => {
+      render(<DesktopMenus menus={{ File: [{ label: "Open", action: vi.fn() }] }} />);
+      const file = screen.getByRole("menuitem", { name: "File" });
+      file.focus();
+      fireEvent.click(file);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+      expect(file).not.toHaveFocus();
+    });
+
+    it("F10 toggles out of the menu bar back to where focus was", () => {
+      render(
+        <>
+          <button>Before</button>
+          <DesktopMenus menus={menus} />
+        </>,
+      );
+      const before = screen.getByRole("button", { name: "Before" });
+      before.focus();
+      fireEvent.keyDown(window, { key: "F10" });
+      expect(screen.getByRole("menuitem", { name: "File" })).toHaveFocus();
+      fireEvent.keyDown(screen.getByRole("menuitem", { name: "File" }), { key: "F10" });
+      expect(before).toHaveFocus();
+    });
+
+    it("F10 from inside an open dropdown closes it and leaves the bar", async () => {
+      render(
+        <>
+          <button>Before</button>
+          <DesktopMenus menus={menus} />
+        </>,
+      );
+      const before = screen.getByRole("button", { name: "Before" });
+      before.focus();
+      fireEvent.keyDown(window, { key: "f", altKey: true });
+      const open = await screen.findByRole("menuitem", { name: "Open" });
+      await waitFor(() => expect(open).toHaveFocus());
+      fireEvent.keyDown(open, { key: "F10" });
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(before).toHaveFocus();
+    });
   });
 });

@@ -3,6 +3,7 @@
 // there is nothing to revert.
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ImageMeta } from "../../lib/api";
@@ -111,5 +112,78 @@ describe("AdjustPanel colour-range + tick validation", () => {
     fireEvent.change(field(title), { target: { value } });
     expect(screen.getByDisplayValue(value)).toHaveAttribute("aria-invalid", "true");
     expect(useViewer.getState().display["a"]?.[key]).toBeFalsy();
+  });
+
+  describe("commit on Enter or blur (quantized #966)", () => {
+    const font = () => field(/tick-label font/);
+
+    it("typing 12 into tick font writes once, as 12, never 1", async () => {
+      const user = userEvent.setup();
+      render(<AdjustPanel />);
+      const writes: unknown[] = [];
+      const unsub = useViewer.subscribe((s) => writes.push(s.display["a"]?.tickFontSize));
+      await user.click(font());
+      await user.type(font(), "12");
+      expect(writes).toEqual([]);
+      await user.keyboard("{Enter}");
+      unsub();
+      expect(writes).toEqual([12]);
+      expect(useViewer.getState().display["a"]?.tickFontSize).toBe(12);
+    });
+
+    it("blur of an edited field commits; blur of an unedited field writes nothing", async () => {
+      const user = userEvent.setup();
+      render(<AdjustPanel />);
+      const before = useViewer.getState().history["a"]?.length;
+      await user.click(font());
+      await user.tab();
+      expect(useViewer.getState().history["a"]?.length).toBe(before);
+      await user.click(font());
+      await user.type(font(), "20");
+      await user.tab();
+      expect(useViewer.getState().display["a"]?.tickFontSize).toBe(20);
+    });
+
+    it("Esc on an edited field reverts and does not bubble; on an unedited field it bubbles", async () => {
+      const user = userEvent.setup();
+      render(<AdjustPanel />);
+      let esc = 0;
+      const h = (e: KeyboardEvent) => e.key === "Escape" && esc++;
+      document.addEventListener("keydown", h);
+      await user.click(font());
+      await user.keyboard("{Escape}");
+      expect(esc).toBe(1);
+      await user.click(font());
+      await user.type(font(), "30");
+      await user.keyboard("{Escape}");
+      document.removeEventListener("keydown", h);
+      expect(esc).toBe(1);
+      expect(font().value).toBe("");
+      expect(useViewer.getState().display["a"]?.tickFontSize).toBeFalsy();
+    });
+
+    it("invalid input flags the field while typing and reverts on Enter without writing", async () => {
+      const user = userEvent.setup();
+      render(<AdjustPanel />);
+      const input = font(); // the title becomes the error message while invalid
+      await user.click(input);
+      await user.type(input, "1000");
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      await user.keyboard("{Enter}");
+      expect(useViewer.getState().display["a"]?.tickFontSize).toBeFalsy();
+      await user.tab();
+      expect(input.value).toBe("");
+    });
+
+    it("an outside change (undo) replaces half-typed text", async () => {
+      const user = userEvent.setup();
+      render(<AdjustPanel />);
+      act(() => useViewer.getState().setDisplay("a", { tickFontSize: 24 }));
+      expect(font().value).toBe("24");
+      await user.click(font());
+      await user.type(font(), "5");
+      act(() => useViewer.getState().setDisplay("a", { tickFontSize: 30 }));
+      expect(font().value).toBe("30");
+    });
   });
 });

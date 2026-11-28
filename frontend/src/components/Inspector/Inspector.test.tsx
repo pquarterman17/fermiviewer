@@ -100,3 +100,33 @@ describe("Inspector unified tools layout", () => {
     expect(screen.getAllByText(/Tilt correction/i).length).toBeGreaterThan(0);
   });
 });
+
+describe("Inspector width grip", () => {
+  beforeEach(() => {
+    document.documentElement.style.setProperty("--right-w", "300px");
+  });
+  const width = () => document.documentElement.style.getPropertyValue("--right-w");
+
+  it("is a focusable separator that widens and narrows with the arrow keys", () => {
+    render(<Inspector />);
+    const grip = screen.getByRole("separator", { name: "Resize inspector" });
+    expect(grip).toHaveAttribute("tabindex", "0");
+    expect(grip).toHaveAttribute("aria-valuenow", "300");
+    // The inspector sits on the right, so ArrowLeft drags its edge left: wider.
+    fireEvent.keyDown(grip, { key: "ArrowLeft" });
+    expect(width()).toBe("316px");
+    expect(grip).toHaveAttribute("aria-valuenow", "316");
+    fireEvent.keyDown(grip, { key: "ArrowRight" });
+    fireEvent.keyDown(grip, { key: "ArrowRight" });
+    expect(width()).toBe("284px");
+  });
+
+  it("stops at the width limits", () => {
+    document.documentElement.style.setProperty("--right-w", "520px");
+    render(<Inspector />);
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Resize inspector" }), {
+      key: "ArrowLeft",
+    });
+    expect(width()).toBe("520px");
+  });
+});

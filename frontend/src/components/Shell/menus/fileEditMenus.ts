@@ -12,6 +12,7 @@ import { askParams } from "../../../store/params";
 import { undoLabel, useViewer } from "../../../store/viewer";
 import type { Entry, MenuCtx } from "./menuTypes";
 import { num } from "./menuTypes";
+import { safeDownloadName } from "../../../lib/downloadName";
 
 function recentPaths(): string[] {
   try {
@@ -31,7 +32,11 @@ function recentPaths(): string[] {
  *  expand into an empty box — when nothing has been opened yet. */
 export function recentImagesEntry(store: MenuCtx["store"]): Entry {
   const recents = recentPaths();
-  if (!recents.length) return { label: "Recent Images", disabled: true };
+  if (!recents.length) return {
+      label: "Recent Images",
+      disabled: true,
+      disabledReason: "No recently opened files",
+    };
   return {
     label: "Recent Images",
     submenu: recents.map((p) => ({
@@ -62,6 +67,7 @@ function projectEntries(store: MenuCtx["store"]): Entry[] {
     {
       label: "Save Project…",
       disabled: nothingToSave,
+      disabledReason: "Open an image first",
       action: () => {
         const p = window.prompt("Save project to path (.fvp):");
         if (p) {
@@ -74,6 +80,7 @@ function projectEntries(store: MenuCtx["store"]): Entry[] {
     {
       label: "Export Project Bundle…",
       disabled: nothingToSave,
+      disabledReason: "Open an image first",
       action: () => {
         const p = window.prompt(
           "Export a self-contained project bundle to path (.fvp) — " +
@@ -102,6 +109,7 @@ function projectEntries(store: MenuCtx["store"]): Entry[] {
         ? `Locate Data Folder… (${missing} unavailable)`
         : "Locate Data Folder…",
       disabled: missing === 0,
+      disabledReason: "No images are missing their data",
       action: () => {
         const root = window.prompt(
           "Folder the missing images are in now (every image under it is " +
@@ -126,6 +134,7 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
     {
       label: `Batch Export… (${store.selected.length})`,
       disabled: store.selected.length < 2,
+      disabledReason: "Select two or more images first",
       action: () => {
         void (async () => {
           const v = await askParams("Batch Export (ZIP)", [
@@ -167,6 +176,7 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
     {
       label: `Export Figure Panel… (${store.selected.length})`,
       disabled: store.selected.length < 2,
+      disabledReason: "Select two or more images first",
       action: () => {
         void (async () => {
           const v = await askParams("Figure panel (labeled grid)", [
@@ -204,6 +214,7 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
     {
       label: `Batch Rename… (${store.selected.length})`,
       disabled: store.selected.length < 2,
+      disabledReason: "Select two or more images first",
       action: () => {
         void (async () => {
           const v = await askParams("Batch Rename", [
@@ -243,6 +254,7 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Copy to Clipboard",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => {
         // shared with the radial "Copy": bakes scale bar + measurements
         // by default so both copy paths behave identically
@@ -256,6 +268,7 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Copy as Vector (SVG)",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => {
         // true-vector SVG where the paste target supports it (crisp text at
         // any scale); transparently falls back to PNG (e.g. in Firefox)
@@ -267,6 +280,7 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
     {
       label: `Export GIF… (${store.selected.length} frames)`,
       disabled: store.selected.length < 2,
+      disabledReason: "Select two or more images first",
       action: () => {
         void (async () => {
           const v = await askParams("Export GIF", [
@@ -296,7 +310,7 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
               const url = URL.createObjectURL(blob);
               const a = document.createElement("a");
               a.href = url;
-              a.download = filename;
+              a.download = safeDownloadName(filename);
               a.click();
               URL.revokeObjectURL(url);
               store.setStatus(`exported ${filename}`);
@@ -309,12 +323,14 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
       label: "Export…",
       shortcut: "⌘E",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => store.setExportOpen(true),
     },
     {
       label: "Close Image",
       shortcut: "⌘W",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => {
         if (store.activeId) void store.closeImage(store.activeId);
       },
@@ -332,6 +348,7 @@ export function buildEditMenu(ctx: MenuCtx): Entry[] {
           : "Undo",
       shortcut: "⌘Z",
       disabled: store.undoStack.length === 0,
+      disabledReason: "Nothing to undo",
       action: () => {
         const e = store.undo();
         if (e) store.setStatus(`undo: ${undoLabel(e)}`);
@@ -344,6 +361,7 @@ export function buildEditMenu(ctx: MenuCtx): Entry[] {
           : "Redo",
       shortcut: "⇧⌘Z",
       disabled: store.redoStack.length === 0,
+      disabledReason: "Nothing to redo",
       action: () => {
         const e = store.redo();
         if (e) store.setStatus(`redo: ${undoLabel(e)}`);
@@ -354,6 +372,7 @@ export function buildEditMenu(ctx: MenuCtx): Entry[] {
       disabled:
         !store.activeId ||
         (store.measures[store.activeId ?? ""] ?? []).length === 0,
+      disabledReason: "The active image has no overlays to clear",
       action: () => {
         if (store.activeId) {
           store.clearMeasures(store.activeId, [...MEASUREMENT_KINDS]);
@@ -366,6 +385,7 @@ export function buildEditMenu(ctx: MenuCtx): Entry[] {
       disabled:
         !store.activeId ||
         (store.measures[store.activeId ?? ""] ?? []).length === 0,
+      disabledReason: "The active image has no overlays to clear",
       action: () => {
         if (store.activeId) {
           store.clearMeasures(store.activeId, [...ANNOTATION_KINDS]);
@@ -378,6 +398,7 @@ export function buildEditMenu(ctx: MenuCtx): Entry[] {
       disabled:
         !store.activeId ||
         (store.measures[store.activeId ?? ""] ?? []).length === 0,
+      disabledReason: "The active image has no overlays to clear",
       action: () => {
         if (store.activeId) {
           store.clearMeasures(store.activeId, null);

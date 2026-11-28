@@ -218,6 +218,35 @@
   font-family: var(--font-ui);
 }
 
+/* Opt-in text labels (Preferences -> Show toolbar labels). Not applied when
+   the pref is off, so the default toolbar is unchanged. */
+.fvd-float-tools--labels {
+  flex-wrap: wrap;
+  /* The toolbar is absolutely placed at left: 50%, so its shrink-to-fit
+     width is capped at half the stage and it wrapped to 3-4 rows. Size it
+     to its content instead, bounded by the stage. */
+  width: max-content;
+  max-width: min(calc(100% - 20px), 900px);
+  justify-content: center;
+}
+
+.fvd-float-tools--labels .fvd-tool-btn {
+  width: auto;
+  min-width: 52px;
+  height: auto;
+  padding: 3px 5px;
+  gap: 1px;
+  align-content: center;
+  justify-items: center;
+}
+
+.fvd-tool-label {
+  font-size: 10px;
+  line-height: 1.15;
+  max-width: 64px;
+  text-align: center;
+}
+
 .fvd-tool-btn:hover {
   background: var(--surface-3);
   color: var(--text);
@@ -256,9 +285,10 @@
 }
 
 /* constant-physical-scale lock toggle + readout (plan item 10) — top-left,
-   clear of FloatTools (top-centre) and the Minimap (top-right, top: 50px) */
+   stacked BELOW FloatTools (whose width spans most of the stage, so beside
+   it would hide buttons) and clear of the Minimap (top-right) */
 .fvd-scale-lock-chip {
-  top: 10px;
+  top: calc(var(--fvd-tools-bottom, 52px) + 8px);
   left: 10px;
   display: flex;
   align-items: center;

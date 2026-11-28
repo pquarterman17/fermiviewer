@@ -9,8 +9,10 @@ import {
   measureProfile,
   type ProfileReduce,
 } from "../../lib/api";
+import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { computeMeasureStats } from "../../lib/measureStats";
 import { fuzzy } from "../../lib/fuzzy";
+import { beginProfileRequest } from "../../lib/profileRequest";
 import { refreshPersistedResults } from "../../lib/persistedResultActions";
 import { MEASURE_GROUPS, MEASURE_TOOLS, measureToolTitle } from "../../lib/measureTools";
 import {
@@ -22,17 +24,15 @@ import { useStageInfo } from "../../store/stage";
 import { useViewer, type Measure } from "../../store/viewer";
 import Card from "./Card";
 import {
-  END_SYMBOLS,
   KIND_GLYPH,
-  LINE_WIDTHS,
   measureRowValue,
   NO_MEASURES,
   showLog,
   showRoiHistogram,
   showStats,
-  SIZES,
-  SWATCHES,
 } from "./measurePanelUtils";
+import NumField from "./NumField";
+import OverlayStyleCard from "./OverlayStyleCard";
 import TiltCorrectionCard from "./TiltCorrectionCard";
 import { useCollapsedGroups } from "./useCollapsedGroups";
 
@@ -51,8 +51,9 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
   const removeMeasure = useViewer((s) => s.removeMeasure);
   const roiStats = useViewer((s) => s.roiStats);
   const overlay = useViewer((s) => s.overlay);
-  const setOverlay = useViewer((s) => s.setOverlay);
   const setProfile = useStageInfo((s) => s.setProfile);
+  // Latest click wins, and a change of active image drops what is in flight.
+  const profileReq = useLatestRequest(activeId);
   const setStatus = useViewer((s) => s.setStatus);
   const tilt = useViewer((s) =>
     s.activeId ? (s.tilts[s.activeId] ?? null) : null,
@@ -87,6 +88,18 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
     ],
   );
 
+  // Hooks stay above the early return below (rules-of-hooks).
+  const setMeasureText = useViewer((s) => s.setMeasureText);
+
+  const captureMode = useViewer((s) => s.captureMode);
+  const setCaptureMode = useViewer((s) => s.setCaptureMode);
+  const profileWidth = useViewer((s) => s.profileWidth);
+  const setProfileWidth = useViewer((s) => s.setProfileWidth);
+  const profileReduce = useViewer((s) => s.profileReduce);
+  const setProfileReduce = useViewer((s) => s.setProfileReduce);
+  const [toolQuery, setToolQuery] = useState("");
+  const { collapsed, toggle } = useCollapsedGroups("measure");
+
   if (!activeId || !meta) return null;
   const img = { w: meta.shape[1] ?? 1, h: meta.shape[0] ?? 1 };
 
@@ -94,9 +107,15 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
     setSelected(m.id);
     if (m.kind === "profile") {
       const px = m.pts.map((p) => ({ x: p.x * img.w, y: p.y * img.h }));
+      const lease = profileReq.begin();
+      const newest = beginProfileRequest(); // shared with the Stage's handle refresh
       measureProfile(activeId, px[0], px[1], m.width ?? 1, tilt, profileReduce)
-        .then((r) => setProfile({ ...r, measureId: m.id }))
-        .catch((e: Error) => setStatus(e.message));
+        .then((r) => {
+          if (lease.isCurrent() && newest()) setProfile({ ...r, measureId: m.id });
+        })
+        .catch((e: Error) => {
+          if (lease.isCurrent() && newest()) setStatus(e.message);
+        });
     }
   };
 
@@ -147,16 +166,6 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
       sel.kind === "arrow" ||
       sel.kind === "box" ||
       sel.kind === "circle");
-  const setMeasureText = useViewer((s) => s.setMeasureText);
-
-  const captureMode = useViewer((s) => s.captureMode);
-  const setCaptureMode = useViewer((s) => s.setCaptureMode);
-  const profileWidth = useViewer((s) => s.profileWidth);
-  const setProfileWidth = useViewer((s) => s.setProfileWidth);
-  const profileReduce = useViewer((s) => s.profileReduce);
-  const setProfileReduce = useViewer((s) => s.setProfileReduce);
-  const [toolQuery, setToolQuery] = useState("");
-  const { collapsed, toggle } = useCollapsedGroups("measure");
   const q = toolQuery.trim();
   const visibleTools = q
     ? MEASURE_TOOLS.filter((t) => fuzzy(q, t.label) !== null)
@@ -167,14 +176,14 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
       <span className="fvd-profile-opts-label">Profile options</span>
       <div className="fvd-slider-row">
         <span className="k">Width (px)</span>
-        <input
-          type="number"
+        <NumField
           min={1}
           max={99}
+          width={52}
           value={profileWidth}
-          style={{ width: 52 }}
           title="Perpendicular averaging width for profile captures"
-          onChange={(e) => setProfileWidth(Number(e.target.value) || 1)}
+          validate={(v) => (v >= 1 && v <= 99 ? null : "Width must be 1–99 px")}
+          onCommit={(v) => setProfileWidth(v)}
         />
       </div>
       <div className="fvd-slider-row">
@@ -431,67 +440,7 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
         </Card>
       )}
 
-      <Card title="Overlay style" defaultOpen={false}>
-        <div className="fvd-slider-row">
-          <span className="k">Size</span>
-          <div className="fvd-seg">
-            {SIZES.map((sz) => (
-              <button
-                key={sz}
-                className={`fvd-seg-btn${overlay.size === sz ? " active" : ""}`}
-                onClick={() => setOverlay({ size: sz })}
-                title={`Set overlay label size to ${sz}`}
-              >
-                {sz}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="fvd-slider-row">
-          <span className="k">Line width</span>
-          <div className="fvd-seg">
-            {LINE_WIDTHS.map((w) => (
-              <button
-                key={w}
-                className={`fvd-seg-btn${(overlay.lineWidth ?? 2.5) === w ? " active" : ""}`}
-                onClick={() => setOverlay({ lineWidth: w })}
-                title={`Set overlay line width to ${w} px`}
-              >
-                {w}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="fvd-slider-row">
-          <span className="k">Color</span>
-          <div className="fvd-swatches">
-            {SWATCHES.map((c) => (
-              <button
-                key={c}
-                className={`fvd-swatch${overlay.color === c ? " active" : ""}`}
-                style={{ background: c }}
-                onClick={() => setOverlay({ color: c })}
-                title="Use this overlay colour"
-              />
-            ))}
-          </div>
-        </div>
-        <div className="fvd-slider-row">
-          <span className="k">End symbol</span>
-          <div className="fvd-seg">
-            {END_SYMBOLS.map(({ sym, label }) => (
-              <button
-                key={sym}
-                className={`fvd-seg-btn${(overlay.endSymbol ?? "bar") === sym ? " active" : ""}`}
-                title={sym}
-                onClick={() => setOverlay({ endSymbol: sym })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </Card>
+      <OverlayStyleCard />
 
       <TiltCorrectionCard activeId={activeId} tilt={tilt} setTilt={setTilt} />
     </>

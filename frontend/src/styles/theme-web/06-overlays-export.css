@@ -415,6 +415,24 @@
   min-width: 72px;
 }
 
+/* Keep each Include label on one line and wrap whole labels instead
+   (Colorbar was clipped, "Scale bar" wrapped mid-label). */
+.fvd-export-include {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.fvd-export-include .fvd-check {
+  white-space: nowrap;
+}
+
+/* .fvd-ws-row input is a 62px text field; it made every checkbox 62px wide */
+.fvd-export-include .fvd-check input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
 .fvd-spectral-dialog .fvd-dialog-head {
   display: flex;
   align-items: center;

@@ -9,7 +9,7 @@
 // its magnification (each keeps its own pan, so you can compare the same zoom
 // at different regions). The 🔗 toggle unlocks it. Pan + fit are per-pane.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { GLRenderer } from "../../gl/render";
 import { loadImagePixels } from "../../gl/loadPixels";
@@ -188,9 +188,13 @@ function SbsPaneView({
   const dragRef = useRef<{ x: number; y: number } | null>(null);
 
   // raster dims from meta ([h, w] or [h, w, ch] for SI cubes)
-  const img: Size = meta
-    ? { w: meta.shape[1] ?? 1, h: meta.shape[0] ?? 1 }
-    : { w: 1, h: 1 };
+  const img: Size = useMemo(
+    () =>
+      meta
+        ? { w: meta.shape[1] ?? 1, h: meta.shape[0] ?? 1 }
+        : { w: 1, h: 1 },
+    [meta],
+  );
   const pixelSize = meta?.pixel_size ?? null;
   // #9: honour the browse-scale lock, same resolver Stage.tsx uses
   const effView =

@@ -140,7 +140,7 @@ export default function EelsMapsTab({
     } finally {
       setIdBusy(false);
     }
-  }, [activeId, method, report, stillOpen]);
+  }, [activeId, method, report, setSpecies, stillOpen]);
 
   // Auto-ID when a cube becomes active: the user should never face a blank
   // edge box on a dataset whose edges are sitting in its own spectrum.

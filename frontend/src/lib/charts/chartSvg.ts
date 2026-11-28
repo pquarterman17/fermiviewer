@@ -468,8 +468,8 @@ export function specFromUplot(u: uPlot, opts: SpecFromUplotOptions): ChartSpec {
     series,
     xRange,
     yRange,
-    logX: scaleX?.distr === 3,
-    logY: scaleY?.distr === 3,
+    logX: Number(scaleX?.distr) === 3,
+    logY: Number(scaleY?.distr) === 3,
     width: opts.width ?? u.width,
     height: opts.height ?? u.height,
   };

@@ -2,7 +2,7 @@
 // Cursor/zoom come from the ephemeral stage store so 120 Hz pointermove
 // re-renders only this strip, never the shell.
 
-import { useConnection } from "../../lib/lifecycle";
+import { SESSION_EXPIRED_MESSAGE, useConnection } from "../../lib/lifecycle";
 import { useStageInfo } from "../../store/stage";
 import { useViewer } from "../../store/viewer";
 import Icon from "../icons/Icon";
@@ -23,10 +23,18 @@ export default function StatusBar() {
   const zoom = useStageInfo((s) => s.zoom);
   const captureMode = useViewer((s) => s.captureMode);
   const connected = useConnection((s) => s.connected);
+  const sessionExpired = useConnection((s) => s.sessionExpired);
 
   return (
     <footer className="fvd-statusbar">
-      <span>{status}</span>
+      <span role="status" aria-live="polite">
+        {status}
+      </span>
+      {sessionExpired && (
+        <span className="fvd-session-expired" role="alert">
+          {SESSION_EXPIRED_MESSAGE}
+        </span>
+      )}
       <span className="grow" />
       {captureMode !== "none" && (
         <span className="fvd-capture-hint">
@@ -76,8 +84,8 @@ export default function StatusBar() {
         </>
       )}
       <span className="fvd-seg-label">LOCAL</span>
-      <span className={`fvd-conn${connected ? " on" : ""}`}>
-        {connected ? "connected" : "offline"}
+      <span className={`fvd-conn${connected && !sessionExpired ? " on" : ""}`}>
+        {sessionExpired ? "session expired" : connected ? "connected" : "offline"}
       </span>
     </footer>
   );

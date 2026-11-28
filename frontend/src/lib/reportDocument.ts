@@ -1,4 +1,11 @@
 import type { ReportOutput, ReportResult, ResultsReport } from "./api";
+// The report's one stylesheet, imported twice from the same file. As a URL
+// (the app serves it as a static asset) the in-app preview links it: the
+// app's CSP has style-src 'self', which a srcdoc iframe inherits, so an inline
+// <style> is blocked. As text, the exported file carries it inline and stays
+// self-contained.
+import reportCss from "./reportDocument.css?raw";
+import reportCssUrl from "./reportDocument.css?url";
 
 export interface ReportDocumentOptions {
   title: string;
@@ -113,11 +120,21 @@ function resultHtml(result: ReportResult, options: ReportDocumentOptions): strin
   </section>`;
 }
 
-export function resultsReportHtml(report: ResultsReport, options: ReportDocumentOptions): string {
+/** How the report gets its CSS: ``"inline"`` (a self-contained file, for
+ * export) or ``{ href }`` (a <link>, for the CSP-bound in-app preview). */
+export type ReportStyle = "inline" | { href: string };
+
+/** The preview iframe's stylesheet: the app's own static copy. */
+export const REPORT_CSS_HREF: string = reportCssUrl;
+
+export function resultsReportHtml(
+  report: ResultsReport, options: ReportDocumentOptions, style: ReportStyle = "inline",
+): string {
+  const styleTag = style === "inline"
+    ? `<style>\n${reportCss}</style>`
+    : `<link rel="stylesheet" href="${escapeHtml(style.href)}">`;
   const calibration = report.calibration.map((entry) => `<tr><td>${escapeHtml(options.sourceNames[entry.image_id] ?? entry.image_id)}</td><td>${entry.consistent ? "Consistent" : "Multiple recorded states"}</td><td>${entry.variants.map((variant) => variant.axes.filter((axis) => axis.calibrated && axis.scale != null).map((axis) => `${number(axis.scale)} ${escapeHtml(axis.units)}/${axis.index < 2 ? "px" : "channel"}`).join(" · ") || "Uncalibrated").join("; ")}</td></tr>`).join("");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(options.title)}</title><style>
-    :root{color:#20232a;background:#eef0f4;font:14px/1.5 Inter,Segoe UI,Arial,sans-serif}*{box-sizing:border-box}body{margin:0;padding:30px}.sheet{max-width:900px;margin:auto;padding:54px 62px;background:#fff;box-shadow:0 12px 42px #18203220}.report-head{padding-bottom:24px;border-bottom:2px solid #7257b7}.kicker,.eyebrow{color:#7257b7;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}h1{margin:5px 0 8px;font-size:30px;line-height:1.15}h2{margin:3px 0;font-size:19px}h3{margin:0 0 8px;font-size:14px}.meta,.source,.caption,.unavailable{color:#626875;font-size:12px}.note{margin:18px 0 0;padding:12px 14px;border-left:3px solid #7257b7;background:#f6f3fc;white-space:pre-wrap}.result{break-inside:avoid;margin-top:32px}.result>header{display:flex;justify-content:space-between;gap:18px;padding-bottom:9px;border-bottom:1px solid #dfe2e8}.result time{color:#777d88;font-size:11px}.status-banner{margin:10px 0;padding:9px 11px;border-left:3px solid #a13f45;background:#fff0f1;color:#702b30}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:14px 0}.metric{padding:12px;border:1px solid #dfe2e8;background:#fafbfc}.metric div{font:18px ui-monospace,SFMono-Regular,Consolas,monospace}.metric small,.metric .caption{color:#626875;font-size:10px}.metric span{display:block;margin-top:5px;color:#777d88;font-size:9px;text-transform:uppercase}.output{margin:18px 0}.output-kind{display:inline-block;padding:3px 7px;border:1px solid #dfe2e8;border-radius:99px;color:#626875;font-size:10px;text-transform:uppercase}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:11px}th,td{padding:6px 8px;border:1px solid #dfe2e8;text-align:left}th{background:#f4f5f8}th small{display:block;color:#777d88;font-size:8px;font-weight:400}.curve{display:block;width:100%;max-height:270px;background:#fafbfc}.curve line{stroke:#aeb3bd;stroke-width:1}.curve polyline{fill:none;stroke:#7257b7;stroke-width:2}.curve text{fill:#777d88;font-size:9px}.warnings{margin:24px 0;padding:14px 18px;border-left:3px solid #b37a23;background:#fff8ec}.warnings h2{font-size:14px}.warnings ul{margin:7px 0 0;padding-left:18px}.calibration{margin-top:28px}.methods{margin-top:34px;break-before:auto}.methods p{white-space:pre-wrap}details{margin-top:12px;color:#626875;font-size:10px}pre{overflow:auto;padding:9px;background:#f4f5f8;font-size:9px}.report-foot{margin-top:40px;padding-top:12px;border-top:1px solid #dfe2e8;color:#777d88;font-size:10px}@media(max-width:680px){body{padding:0}.sheet{padding:28px 22px;box-shadow:none}.result>header{display:block}.result time{display:block;margin-top:4px}}@media print{:root{background:#fff}body{padding:0}.sheet{max-width:none;padding:0;box-shadow:none}details{display:none}@page{margin:16mm}}
-  </style></head><body><main class="sheet"><header class="report-head"><div class="kicker">FERMIVIEWER ANALYSIS REPORT</div><h1>${escapeHtml(options.title)}</h1><div class="meta">Generated ${escapeHtml(timestamp(report.generated_at))} · FermiViewer ${escapeHtml(report.app_version)}</div>${options.note.trim() ? `<div class="note">${escapeHtml(options.note.trim())}</div>` : ""}</header>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(options.title)}</title>${styleTag}</head><body><main class="sheet"><header class="report-head"><div class="kicker">FERMIVIEWER ANALYSIS REPORT</div><h1>${escapeHtml(options.title)}</h1><div class="meta">Generated ${escapeHtml(timestamp(report.generated_at))} · FermiViewer ${escapeHtml(report.app_version)}</div>${options.note.trim() ? `<div class="note">${escapeHtml(options.note.trim())}</div>` : ""}</header>
   ${options.includeWarnings && report.warnings.length > 0 ? `<aside class="warnings"><h2>Review notes</h2><ul>${report.warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join("")}</ul></aside>` : ""}
   ${report.results.map((result) => resultHtml(result, options)).join("")}
   ${options.includeCalibration && calibration ? `<section class="calibration"><h2>Calibration summary</h2><table><thead><tr><th>Source</th><th>Status</th><th>Recorded calibration</th></tr></thead><tbody>${calibration}</tbody></table></section>` : ""}

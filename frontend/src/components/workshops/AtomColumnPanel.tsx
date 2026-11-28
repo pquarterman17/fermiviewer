@@ -21,8 +21,10 @@ import {
   type AtomsResult,
   type PpaStrain,
 } from "../../lib/api";
+import { csvBlob } from "../../lib/csvCell";
 import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { useViewer } from "../../store/viewer";
+import { saveBlobAs } from "../../lib/downloadName";
 
 // ── colour palette for sublattices (matches MATLAB subColors) ────────
 const SUB_COLORS = ["#33%s", "#ff8c26", "#4dd966", "#e64ccc"]
@@ -268,13 +270,7 @@ export default function AtomColumnPanel({ id }: { id: string }) {
       res.positions, res.amplitude, res.sublattice,
       strain ?? undefined,
     );
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "atom_columns.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    saveBlobAs("atom_columns.csv", csvBlob(csv));
     setStatus(`atoms: exported ${res.n_columns} columns`);
   };
 

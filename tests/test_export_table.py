@@ -19,6 +19,7 @@ from fermiviewer.calc.table_export import (
     table_to_csv_bytes,
     table_to_json_bytes,
 )
+from fermiviewer.csv_safe import with_excel_bom
 from fermiviewer.datastruct import AxisCal, DataKind, DataStruct
 from fermiviewer.server import create_app
 
@@ -284,6 +285,42 @@ def test_route_csv_export(client: TestClient) -> None:
     assert lines[1] == "Fe,62.5"
 
 
+def test_route_csv_ascii_has_no_bom(client: TestClient) -> None:
+    r = client.post("/api/export/table", json={
+        "columns": COLS, "rows": ROWS, "format": "csv",
+    })
+    assert not r.content.startswith(b"\xef\xbb\xbf")
+
+
+def test_route_csv_non_ascii_gets_utf8_bom(client: TestClient) -> None:
+    r = client.post("/api/export/table", json={
+        "columns": ["Q (Å⁻¹)", "µ"], "rows": [[1, 2]], "format": "csv",
+    })
+    assert r.content[:3] == b"\xef\xbb\xbf"
+    assert r.content[3:6] != b"\xef\xbb\xbf"   # never doubled
+    assert r.content.decode("utf-8-sig").splitlines()[0] == "Q (Å⁻¹),µ"
+
+
+def test_route_json_non_ascii_has_no_bom(client: TestClient) -> None:
+    r = client.post("/api/export/table", json={
+        "columns": ["µ"], "rows": [[1]], "format": "json",
+    })
+    assert not r.content.startswith(b"\xef\xbb\xbf")
+
+
+def test_with_excel_bom_units() -> None:
+    assert with_excel_bom(b"a,b\n1,2\n") == b"a,b\n1,2\n"
+    assert with_excel_bom("µ\n".encode()) == b"\xef\xbb\xbf\xc2\xb5\n"
+    already = b"\xef\xbb\xbf" + "µ".encode()
+    assert with_excel_bom(already) == already
+    assert with_excel_bom(b"") == b""
+
+
+def test_cli_script_csv_stays_bom_free() -> None:
+    # CLI/script file output uses table_to_csv_bytes directly (no BOM).
+    assert not table_to_csv_bytes(["µ"], [[1]]).startswith(b"\xef\xbb\xbf")
+
+
 def test_route_json_export(client: TestClient) -> None:
     r = client.post("/api/export/table", json={
         "columns": COLS, "rows": ROWS, "format": "json",
@@ -426,3 +463,27 @@ def test_route_dict_rows_accepted(client: TestClient) -> None:
     lines = r.content.decode("utf-8").splitlines()
     assert lines[1] == "Fe,62.5"
     assert lines[2] == "O,37.5"
+
+
+# ── CSV formula injection (quantized csv_safe port) ───────────────────
+
+
+def test_csv_neutralizes_formula_cells_headers_and_units() -> None:
+    data = table_to_csv_bytes(
+        ["=1+1", "@sum", "ok"],
+        [["=HYPERLINK(\"http://x\",\"y\")", "+cmd", -2.5], ["-evil", "plain", 3]],
+        units=["=u", "µm", "-"],
+    ).decode("utf-8")
+    rows = list(csv.reader(io.StringIO(data)))
+    assert rows[0] == ["'=1+1", "'@sum", "ok"]
+    assert rows[1] == ["'=u", "µm", "'-"]
+    assert rows[2] == ['\'=HYPERLINK("http://x","y")', "'+cmd", "-2.5"]
+    assert rows[3] == ["'-evil", "plain", "3"]
+
+
+def test_csv_leaves_negative_numbers_and_numeric_text_alone() -> None:
+    data = table_to_csv_bytes(["-1.5", "a"], [[-3, "+2"], [-0.25, "1e-3"]]).decode()
+    rows = list(csv.reader(io.StringIO(data)))
+    assert rows[0] == ["-1.5", "a"]
+    assert rows[1] == ["-3", "+2"]
+    assert rows[2] == ["-0.25", "1e-3"]

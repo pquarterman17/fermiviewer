@@ -10,14 +10,18 @@
 // filename (and so a test can assert on content without a DOM download).
 
 import { type LayersResult } from "./api";
+import { csvTextCell } from "./csvCell";
 
 const fixed = (v: number | null | undefined, digits: number): string =>
   v == null ? "" : v.toFixed(digits);
 
+/** Header cells are text (they embed the unit read from the image). */
+const hdr = (cells: string[]): string[] => cells.map(csvTextCell);
+
 /** Layer bands and their interfaces, one table each, blank line between. */
 export function layersCsvText(r: LayersResult): string {
   const rows: (string | number)[][] = [
-    ["layer", "top_px", "bottom_px", `thickness_${r.unit}`, `thickness_std_${r.unit}`],
+    hdr(["layer", "top_px", "bottom_px", `thickness_${r.unit}`, `thickness_std_${r.unit}`]),
     ...r.layers.map((l) => [
       l.index,
       l.top.toFixed(3),
@@ -26,12 +30,12 @@ export function layersCsvText(r: LayersResult): string {
       fixed(l.thickness_std, 4),
     ]),
     [],
-    [
+    hdr([
       "interface", "position_px", `sigma_erf_${r.unit}`, `sigma_w_${r.unit}`,
       "r_squared", `sigma_w_ci_lo_${r.unit}`, `sigma_w_ci_hi_${r.unit}`,
       "trace_quality", `noise_floor_${r.unit}`, `xi_${r.unit}`, "hurst",
       `sigma_chem_${r.unit}`,
-    ],
+    ]),
     ...r.interfaces.map((i, k) => [
       k,
       i.position.toFixed(3),
@@ -70,7 +74,7 @@ export function profileCsvText(r: LayersResult): string {
     && r.unit
     && r.unit !== "px";
   const header = calibrated
-    ? ["depth_px", `depth_${r.unit}`, "intensity"].join(",")
+    ? ["depth_px", csvTextCell(`depth_${r.unit}`), "intensity"].join(",")
     : ["depth_px", "intensity"].join(",");
   const n = Math.min(r.depth_pos.length, r.depth_profile.length);
   const rows = Array.from({ length: n }, (_, i) =>

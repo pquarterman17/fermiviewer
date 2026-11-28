@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { registerEscape } from "../../lib/escapeStack";
 import ModalDialog from "./ModalDialog";
 import { TOOL_WINDOW_SPAN, toolWindowZIndex } from "../../styles/zLayers";
 
@@ -102,4 +103,96 @@ describe("ModalDialog focus hygiene", () => {
     );
   });
 
+});
+
+describe("ModalDialog discard guard", () => {
+  function Form({ onClose }: { onClose: () => void }) {
+    return (
+      <ModalDialog ariaLabel="Form dialog" className="t" onClose={onClose}>
+        <input aria-label="Name" />
+        <button>Done</button>
+      </ModalDialog>
+    );
+  }
+
+  it("closes silently on backdrop and Escape while nothing is edited", () => {
+    const onClose = vi.fn();
+    render(<Form onClose={onClose} />);
+    const dialog = screen.getByRole("dialog", { name: "Form dialog" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    fireEvent.mouseDown(dialog.parentElement!);
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Discard your changes?")).toBeNull();
+  });
+
+  it("asks before a backdrop click throws away an edit", () => {
+    const onClose = vi.fn();
+    render(<Form onClose={onClose} />);
+    const dialog = screen.getByRole("dialog", { name: "Form dialog" });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "x" } });
+    fireEvent.mouseDown(dialog.parentElement!);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("group", { name: "Discard your changes?" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByRole("group", { name: "Discard your changes?" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Name")).toHaveValue("x");
+    fireEvent.mouseDown(dialog.parentElement!);
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("Escape is an explicit cancel: it closes an edited dialog without asking", () => {
+    const onClose = vi.fn();
+    render(<Form onClose={onClose} />);
+    const dialog = screen.getByRole("dialog", { name: "Form dialog" });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "x" } });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("group", { name: "Discard your changes?" })).toBeNull();
+  });
+
+  it("with the question showing, Escape means Keep editing", () => {
+    const onClose = vi.fn();
+    render(<Form onClose={onClose} />);
+    const dialog = screen.getByRole("dialog", { name: "Form dialog" });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "x" } });
+    fireEvent.mouseDown(dialog.parentElement!);
+    expect(screen.getByRole("group", { name: "Discard your changes?" })).toBeVisible();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("group", { name: "Discard your changes?" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Name")).toHaveValue("x");
+  });
+
+  it("one Escape closes only the dialog, even with focus outside it", () => {
+    const onClose = vi.fn();
+    const below = vi.fn(() => true);
+    const off = registerEscape("tool", below);
+    render(<Form onClose={onClose} />);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(below).not.toHaveBeenCalled();
+    off();
+  });
+
+  it("a dialog without inputs is never edited, and a guard opt-out always closes", () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <ModalDialog ariaLabel="Plain" className="t" onClose={onClose}>
+        <button>Ok</button>
+      </ModalDialog>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ok" }));
+    fireEvent.mouseDown(screen.getByRole("dialog").parentElement!);
+    expect(onClose).toHaveBeenCalledOnce();
+    rerender(
+      <ModalDialog ariaLabel="Live" className="t" onClose={onClose} guardDiscard={false}>
+        <input aria-label="Live field" />
+      </ModalDialog>,
+    );
+    fireEvent.change(screen.getByLabelText("Live field"), { target: { value: "x" } });
+    fireEvent.mouseDown(screen.getByRole("dialog").parentElement!);
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
 });

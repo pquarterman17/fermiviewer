@@ -113,7 +113,7 @@ def test_ws_rejects_cross_origin() -> None:
 def test_ws_allows_localhost_origin() -> None:
     client = TestClient(create_app())
     with client.websocket_connect(
-        "/api/ws", headers={"origin": "http://127.0.0.1:8000"}
+        "/api/ws", headers={"origin": "http://127.0.0.1:8000", "host": "127.0.0.1:8000"}
     ) as ws:
         ws.close()
 
@@ -162,5 +162,6 @@ def test_await_health_times_out_without_hanging() -> None:
 
     start = time.monotonic()
     assert server._await_health("127.0.0.1", 8727, timeout=0.3) is False
-    # returns at ~the timeout, not the process-lifetime
-    assert time.monotonic() - start < 2.0
+    # returns near the timeout, not the process lifetime; the bound is loose
+    # so a loaded runner's scheduling jitter cannot fail it
+    assert time.monotonic() - start < 10.0

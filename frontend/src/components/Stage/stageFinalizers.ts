@@ -11,6 +11,7 @@ import {
   measureRoi,
   type RoiStats,
 } from "../../lib/api";
+import { disarmAfterUse } from "../../lib/toolArming";
 import { boxProfileLine, type Size } from "../../lib/geometry";
 import type { ActiveProfile } from "../../store/stage";
 import { useViewer, type CaptureMode, type Measure } from "../../store/viewer";
@@ -56,7 +57,7 @@ export function makeFinalizeMeasure(ctx: FinalizerCtx) {
       }
     }
     const mid = addMeasure(activeId, { kind, pts, text });
-    setCaptureMode("none");
+    disarmAfterUse(setCaptureMode);
     // a slow response must not overwrite the dock plot/ROI stats once the
     // user has navigated to a different image (matches runGrainEdit below)
     const startId = activeId;
@@ -140,7 +141,7 @@ export function makeFinalizeBoxProfile(ctx: FinalizerCtx) {
       y: p.y / imgSize.h,
     }));
     const mid = addMeasure(activeId, { kind: "profile", pts, width });
-    setCaptureMode("none");
+    disarmAfterUse(setCaptureMode);
     // don't apply a slow response after the user has switched images
     const startId = activeId;
     const tilt = useViewer.getState().tilts[activeId] ?? null;

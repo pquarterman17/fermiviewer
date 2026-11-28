@@ -23,15 +23,18 @@ def test_no_origin_allowed(client: TestClient) -> None:
 @pytest.mark.parametrize(
     "origin",
     [
-        "http://127.0.0.1:8000",  # served SPA
-        "http://localhost:8000",
-        "http://localhost:5173",  # Vite dev server
         "tauri://localhost",  # Tauri (macOS/Linux)
         "http://tauri.localhost",  # Tauri (Windows)
     ],
 )
-def test_app_origins_allowed(client: TestClient, origin: str) -> None:
+def test_shell_origins_allowed(client: TestClient, origin: str) -> None:
     assert client.get("/api/health", headers={"Origin": origin}).status_code == 200
+
+
+def test_own_origin_allowed(client: TestClient) -> None:
+    # the served SPA: Origin port matches the Host port (see test_origin_guard.py)
+    h = {"Host": "127.0.0.1:8000", "Origin": "http://localhost:8000"}
+    assert client.get("/api/health", headers=h).status_code == 200
 
 
 @pytest.mark.parametrize("origin", ["https://evil.example", "http://attacker.test:8000", "null"])

@@ -28,22 +28,29 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 
 from fermiviewer import __version__
-from fermiviewer.netprobe import (
+from fermiviewer.auth import launch_url, resolve_token
+from fermiviewer.body_limit import BodyLimitMiddleware
+from fermiviewer.netprobe import (  # noqa: F401 — re-exported (tests, launchers)
     _await_health,
     _bind,
     _find_free_port,
     _port_listening,
 )
+from fermiviewer.security import (  # noqa: F401 — ALLOWED_HOSTS re-exported for tests
+    ALLOWED_HOSTS,
+    dev_origins_from_env,
+    host_allowed,
+)
+from fermiviewer.web_guard import SpaFiles, authorized, origin_ok, security_guard
 
 if TYPE_CHECKING:
     import socket
@@ -53,48 +60,6 @@ if TYPE_CHECKING:
 _HOST = "127.0.0.1"
 _PORT = 8000
 _SHUTDOWN_GRACE_S = 4.0
-
-# Hostnames (port ignored) this server answers to — the DNS-rebinding
-# guard. Production has NO "testserver"; tests/conftest.py extends this
-# set once for the suite (TestClient sends `Host: testserver`).
-ALLOWED_HOSTS: set[str] = {"127.0.0.1", "localhost", "::1"}
-
-
-def _host_allowed(host_header: str | None) -> bool:
-    """Host header (port/IPv6-brackets stripped) names our own hostname.
-
-    Unlike `_origin_allowed`, this also catches DNS rebinding: a browser
-    tricked into resolving evil.example to 127.0.0.1 sends NO Origin
-    header (same-origin, from its view) but still `Host: evil.example`.
-    """
-    if not host_header:
-        return False
-    v = host_header.strip()
-    if v.startswith("["):
-        v = v[1 : v.find("]")] if "]" in v else v
-    elif v.count(":") == 1:  # "host:port" — a bare IPv6 literal has 2+
-        v = v.split(":", 1)[0]
-    return v.lower() in ALLOWED_HOSTS
-
-
-def _origin_allowed(origin: str) -> bool:
-    """CSRF guard: True for this app's own origins (served SPA, Vite dev
-    server, pywebview, Tauri). Only ever sees requests carrying an Origin
-    header — same-origin/curl/desktop-shell calls send none and rely on
-    `_host_allowed` instead, which is what actually covers DNS rebinding.
-    """
-    # exact Tauri origins only — `endswith` would also pass a crafted
-    # `evil.tauri.localhost` from another local app
-    if origin.startswith("tauri://") or origin in {
-        "https://tauri.localhost",
-        "http://tauri.localhost",
-    }:
-        return True
-    try:
-        host = urlparse(origin).hostname
-    except ValueError:
-        return False
-    return host in {"127.0.0.1", "localhost", "::1"}
 
 # lifecycle state (single-process desktop deployment)
 _auto_shutdown = False
@@ -110,6 +75,19 @@ def _request_shutdown() -> None:
         import os
 
         os._exit(0)
+
+
+def _start_parent_watch(pid: int | None) -> None:
+    """--parent-pid: shut down gracefully when the launching shell dies."""
+    if pid is None:
+        return
+    from fermiviewer.parent_watch import watch_parent
+
+    def parent_gone() -> None:
+        print("parent process exited — shutting down")
+        _request_shutdown()
+
+    watch_parent(pid, parent_gone)
 
 
 def _frontend_dist() -> Path | None:
@@ -160,31 +138,42 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             fourd_store.close_uploads()
 
 
-def create_app() -> FastAPI:
+def create_app(
+    *, dev_origins: Collection[str] | None = None, api_token: str | None = None
+) -> FastAPI:
     """Build the FastAPI app. Router registration lives in
-    server_routers.py — split out to respect the 500-line ceiling."""
+    server_routers.py — split out to respect the 500-line ceiling.
+
+    ``dev_origins`` are the only cross-origin pages (besides the Tauri shell)
+    allowed to call /api; None reads them from the environment, where
+    ``fv --dev`` exports the Vite port. ``api_token`` is the secret every
+    /api route but /api/health needs (``fermiviewer.auth``); None takes
+    ``FV_API_TOKEN`` (which the launchers and the Tauri shell export), else a
+    fresh random token."""
     from fermiviewer.server_routers import include_all_routers
     from fermiviewer.storelock import StoreLockTimeoutError
 
-    app = FastAPI(title="fermiviewer", version=__version__, lifespan=_lifespan)
-
-    @app.middleware("http")
-    async def _security_guard(request: Request, call_next):
-        """Host check (all paths, defeats DNS rebinding) then Origin
-        check (/api/* only, the CSRF guard) — see `_host_allowed` /
-        `_origin_allowed` for exactly what each one does and doesn't
-        cover."""
-        if not _host_allowed(request.headers.get("host")):
-            return JSONResponse(
-                {"detail": "unrecognized Host header"}, status_code=403
-            )
-        if request.url.path.startswith("/api"):
-            origin = request.headers.get("origin")
-            if origin and not _origin_allowed(origin):
-                return JSONResponse(
-                    {"detail": "cross-origin API request blocked"}, status_code=403
-                )
-        return await call_next(request)
+    # No /docs, /redoc or /openapi.json: they would list every route to any
+    # local process without the token (nothing in the repo reads them).
+    app = FastAPI(
+        title="fermiviewer",
+        version=__version__,
+        lifespan=_lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.state.dev_origins = frozenset(
+        dev_origins_from_env() if dev_origins is None else dev_origins
+    )
+    app.state.api_token = resolve_token() if api_token is None else api_token
+    # Body caps while the body streams (413) — inside the guard, so an
+    # unauthenticated request is refused before its size matters.
+    app.add_middleware(BodyLimitMiddleware)
+    # Host, Origin and API-token checks, the SPA index cookie bootstrap and
+    # the CSP header — see `fermiviewer.web_guard`. Registered last, so it is
+    # the outermost layer and refuses before anything reads a body.
+    app.middleware("http")(security_guard)
 
     include_all_routers(app)
 
@@ -240,9 +229,7 @@ def create_app() -> FastAPI:
     # /api/* keeps working; html=True gives index.html fallback
     dist = _frontend_dist()
     if dist is not None:
-        from fastapi.staticfiles import StaticFiles
-
-        app.mount("/", StaticFiles(directory=dist, html=True), name="spa")
+        app.mount("/", SpaFiles(directory=dist, html=True), name="spa")
 
     return app
 
@@ -254,12 +241,8 @@ async def _lifecycle_ws(ws: WebSocket) -> None:
     create_app's complexity."""
     global _clients, _ever_connected
     # the HTTP middleware doesn't run on the WS upgrade — enforce the same
-    # Host + Origin checks here (closing before accept() → HTTP 403).
-    if not _host_allowed(ws.headers.get("host")):
-        await ws.close(code=1008)  # policy violation
-        return
-    origin = ws.headers.get("origin")
-    if origin and not _origin_allowed(origin):
+    # Host + Origin + API-token checks here (closing before accept() → HTTP 403).
+    if not host_allowed(ws.headers.get("host")) or not origin_ok(ws) or not authorized(ws):
         await ws.close(code=1008)  # policy violation
         return
     await ws.accept()
@@ -298,13 +281,34 @@ def _watch_active() -> bool:
     return is_watch_active()
 
 
-app = create_app()
+_app: FastAPI | None = None
+
+
+def get_app() -> FastAPI:
+    """The process-wide app, built on first use. Not at import: building it
+    reads ``FV_API_TOKEN``, and an invalid one must not break ``--help`` or
+    ``--script`` (which never serve). ``uvicorn "fermiviewer.server:app"``
+    reaches this through the module ``__getattr__`` below."""
+    global _app
+    if _app is None:
+        _app = create_app()
+    return _app
+
+
+def __getattr__(name: str) -> FastAPI:
+    if name == "app":
+        return get_app()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # --desktop (pywebview) and --dev (Vite HMR) launch paths live in
 # server_launch.py — split out to respect the 500-line ceiling — and are
 # re-exported here so main() below and existing tests/monkeypatches keep
 # working unchanged.
 from fermiviewer.server_launch import (  # noqa: E402 — re-export
+    _announce_launch,
+    _build_parser,
+    _exit_on_bad_token,
     _open_browser_later,  # noqa: F401
     _open_when_healthy,
     _run_desktop,
@@ -313,75 +317,13 @@ from fermiviewer.server_launch import (  # noqa: E402 — re-export
 
 
 def main() -> None:
-    import argparse
     import os
 
     import uvicorn
 
     from fermiviewer import launch
 
-    parser = argparse.ArgumentParser(
-        prog="fermiviewer", description="FermiViewer — EM image analysis"
-    )
-    parser.add_argument(
-        "dir",
-        nargs="?",
-        default=None,
-        help="folder to default the in-app Open dialog to "
-        "(default: the directory you launched from)",
-    )
-    parser.add_argument(
-        "--dev",
-        action="store_true",
-        help="run Vite dev server (HMR) alongside a reloading backend",
-    )
-    parser.add_argument(
-        "--no-browser",
-        action="store_true",
-        help="do not open the browser automatically",
-    )
-    parser.add_argument(
-        "--no-auto-shutdown",
-        action="store_true",
-        help="keep the server running after the last tab closes",
-    )
-    parser.add_argument(
-        "--desktop",
-        action="store_true",
-        help="run as a desktop app in a native window (pywebview)",
-    )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=None,
-        help="bind port (default 8000). Given explicitly, the port is "
-        "pinned — it is never floated to a fallback, even if busy (the "
-        "Tauri/Start-Menu shell relies on this to spawn the headless "
-        "sidecar on a port it already chose and knows to poll).",
-    )
-    parser.add_argument(
-        "--script",
-        metavar="RECIPE",
-        help="run RECIPE (.fvbatch.json preset export, or a bare "
-        "{'steps': [...]} recipe) headlessly over the given inputs, "
-        "then exit — no server, no browser. The 'dir' positional above "
-        "and 'inputs' below are both taken as inputs in this mode "
-        "(files, directories, or glob patterns); see --out",
-    )
-    parser.add_argument(
-        "inputs",
-        nargs="*",
-        default=[],
-        help="with --script: additional files/directories/glob patterns "
-        "to process (ignored otherwise)",
-    )
-    parser.add_argument(
-        "--out",
-        default="fv-script-out",
-        metavar="DIR",
-        help="with --script: output directory for derived images (TIFF), "
-        "value tables (CSV/JSON), and provenance (default: ./fv-script-out)",
-    )
+    parser = _build_parser()
     args = parser.parse_args()
 
     if args.script:
@@ -392,6 +334,8 @@ def main() -> None:
         script_inputs = ([args.dir] if args.dir else []) + args.inputs
         sys.exit(run_script(args.script, script_inputs, args.out))
 
+    _exit_on_bad_token()  # only a serving mode needs a usable FV_API_TOKEN
+
     # the Open dialog defaults here; an explicit dir always wins, otherwise
     # the launch cwd (but not for the headless sidecar, which runs
     # --no-browser from an install dir that holds no images)
@@ -401,7 +345,7 @@ def main() -> None:
         launch.set_launch_dir(os.getcwd())
 
     if args.dev:
-        _run_dev()
+        _run_dev(print_url=args.print_url)
         return
     if args.desktop:
         _run_desktop()
@@ -418,22 +362,11 @@ def main() -> None:
     explicit_port = args.port is not None
     port = args.port if explicit_port else _PORT
 
-    # If a healthy FermiViewer already owns the port, REUSE it instead of
-    # starting a second server — the browser CLI opens it; the sidecar exits
-    # so the shell connects to the running instance. This is the common
-    # "launched twice" / "orphaned sidecar" case (--no-auto-shutdown means a
-    # crashed shell leaves the sidecar holding :8000) and must never crash
-    # with 'address already in use'. The sidecar waits a few seconds since
-    # the shell's own 800 ms probe may have raced a still-starting sibling.
-    if _port_listening(host, port) and _await_health(
-        host, port, timeout=5.0 if args.no_browser else 0.5
-    ):
-        print(f"FermiViewer already running — using http://{host}:{port}")
-        if not args.no_browser:
-            import webbrowser
-
-            webbrowser.open(f"http://{host}:{port}")
-        return
+    # A FermiViewer already holding the port is NEVER adopted: every /api call
+    # needs that server's per-launch token (fermiviewer.auth), which this
+    # process cannot know. It is treated like any other busy port below —
+    # the browser CLI floats to a free one, the sidecar/explicit --port fails
+    # readably (the Tauri shell picks a free port and spawns its own).
 
     # Bind ourselves so a taken port floats (browser, default port only) or
     # fails readably (sidecar, or any explicit --port) here — not as an
@@ -446,7 +379,8 @@ def main() -> None:
     if sock is None:
         print(
             f"Cannot start FermiViewer: port {port} is in use by another "
-            "program (or a stuck FermiViewer process). Close it and relaunch."
+            "program (or another FermiViewer — its API token is private to "
+            "it, so it cannot be reused). Close it and relaunch."
         )
         raise SystemExit(1)
 
@@ -458,14 +392,29 @@ def main() -> None:
             "    cd frontend && npm run build\n"
             "or run `fermiviewer --dev` for the hot-reloading dev setup."
         )
-    elif not args.no_browser:
-        _open_when_healthy(f"http://{host}:{port}", host, port)
+    # The launch URL carries the per-launch token once; the index trades it
+    # for an HttpOnly cookie and redirects it out of the address bar. The
+    # token is never printed unless --print-url asks (stdout can end up in
+    # logs) and the browser is opened through a private temp file, not argv.
+    base = f"http://{host}:{port}"
+    if dist is not None:
+        url = launch_url(base, get_app().state.api_token)
+        if not args.no_browser:
+            _open_when_healthy(url, host, port)
+        _announce_launch(base, url, no_browser=args.no_browser, print_url=args.print_url)
 
     # hold the Server object so the lifecycle watchdog can stop it
     global _auto_shutdown, _server
     _auto_shutdown = dist is not None and not args.no_auto_shutdown
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
+    from fermiviewer.logredact import uvicorn_log_config
+
+    server = uvicorn.Server(
+        uvicorn.Config(
+            get_app(), host=host, port=port, log_config=uvicorn_log_config()
+        )
+    )
     _server = server
+    _start_parent_watch(args.parent_pid)
     _serve_until_interrupted(server, sock)
 
 

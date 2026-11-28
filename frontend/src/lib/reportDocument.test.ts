@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ResultsReport } from "./api";
-import { resultsReportHtml } from "./reportDocument";
+import { REPORT_CSS_HREF, resultsReportHtml } from "./reportDocument";
 
 const REPORT: ResultsReport = {
   version: 1,
@@ -87,5 +87,25 @@ describe("resultsReportHtml", () => {
     });
     expect(html).toContain("0 rows were recorded");
     expect(html).toContain("cited as project member arrays/fit.npy (5000 × 2, float64)");
+  });
+});
+
+describe("resultsReportHtml styling", () => {
+  const options = {
+    title: "T", note: "", sourceNames: {}, outputNamesByResult: {},
+    includeMethods: false, includeCalibration: false, includeWarnings: false,
+  };
+
+  it("inlines the stylesheet for the exported, self-contained file", () => {
+    const html = resultsReportHtml(REPORT, options);
+    expect(html).toMatch(/<style>[\s\S]*\.sheet\{/);
+    expect(html).not.toContain("<link");
+  });
+
+  it("links the static stylesheet for the CSP-bound preview (no <style> block)", () => {
+    const html = resultsReportHtml(REPORT, options, { href: REPORT_CSS_HREF });
+    expect(html).toContain(`<link rel="stylesheet" href="${REPORT_CSS_HREF}">`);
+    expect(html).not.toContain("<style");
+    expect(REPORT_CSS_HREF).toMatch(/report.*\.css/i);
   });
 });

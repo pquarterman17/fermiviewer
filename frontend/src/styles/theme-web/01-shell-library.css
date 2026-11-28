@@ -136,12 +136,13 @@ body {
   cursor: default;
 }
 
-.fvd-menu-entry:not(:disabled):not(.disabled):hover {
+.fvd-menu-entry:not(:disabled):not(.disabled):not([aria-disabled="true"]):hover {
   background: var(--accent-soft);
   color: var(--accent-text);
 }
 
-.fvd-menu-entry:disabled {
+.fvd-menu-entry:disabled,
+.fvd-menu-entry[aria-disabled="true"] {
   color: var(--text-faint);
 }
 
@@ -182,7 +183,7 @@ body {
   font-size: var(--font-size-sm);
 }
 
-.fvd-menu-entry.has-sub:not(:disabled):not(.disabled):hover .fvd-submenu-arrow {
+.fvd-menu-entry.has-sub:not(:disabled):not(.disabled):not([aria-disabled="true"]):hover .fvd-submenu-arrow {
   color: inherit;
 }
 

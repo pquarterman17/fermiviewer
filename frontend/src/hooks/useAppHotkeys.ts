@@ -8,6 +8,7 @@ import { useEffect, type RefObject } from "react";
 import type { StageHandle } from "../components/Stage/Stage";
 import { autoWindow } from "../lib/display";
 import { loadPrefs } from "../lib/prefs";
+import { registerEscape } from "../lib/escapeStack";
 import { renameSingleImage } from "../lib/rename";
 import { useStageInfo } from "../store/stage";
 import { undoLabel, useViewer, type CaptureMode } from "../store/viewer";
@@ -28,8 +29,69 @@ export interface AppHotkeysCtx {
 // ── keyboard map (handoff §9) ──
 export function useAppHotkeys(ctx: AppHotkeysCtx): void {
   const { stageRef } = ctx;
+  // One Escape closes ONE layer, innermost first (lib/escapeStack): the
+  // shortcuts sheet and radial menu, then the armed tool, then compare mode,
+  // then the selection. A palette or a backdrop dialog owns the key itself.
+  useEffect(() => {
+    const free = () =>
+      !useViewer.getState().cmdk &&
+      document.querySelector('[role="dialog"][aria-modal="true"]') == null;
+    const offs = [
+      registerEscape("overlay", () => {
+        const s = useViewer.getState();
+        if (!free() || !s.shorts) return false;
+        s.setShorts(false);
+        return true;
+      }),
+      registerEscape("overlay", () => {
+        const s = useViewer.getState();
+        if (!free() || !s.radial) return false;
+        s.setRadial(null);
+        return true;
+      }),
+      registerEscape("tool", () => {
+        const s = useViewer.getState();
+        if (!free() || s.captureMode === "none") return false;
+        s.setCaptureMode("none");
+        return true;
+      }),
+      registerEscape("compare", () => {
+        const s = useViewer.getState();
+        if (!free() || !s.compareSet) return false;
+        s.exitCompare();
+        return true;
+      }),
+      registerEscape("selection", () => {
+        const s = useViewer.getState();
+        // The old single Escape cleared the stage multi-selection; the
+        // single selected measure and a filmstrip multi-selection are the
+        // same "selection" to the user, so one press drops all of them.
+        const multiFilm = s.selected.length > 1;
+        if (
+          !free() ||
+          (s.selectedMulti.length === 0 && !s.selectedMeasure && !multiFilm)
+        )
+          return false;
+        if (s.selectedMulti.length > 0) s.setSelectedMulti([]);
+        if (s.selectedMeasure) s.setSelectedMeasure(null);
+        if (multiFilm) {
+          const keep =
+            s.activeId && s.selected.includes(s.activeId)
+              ? s.activeId
+              : s.selected[s.selected.length - 1];
+          useViewer.setState({ selected: [keep] });
+        }
+        return true;
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A focused control (filmstrip card, workshop canvas, tab strip) that
+      // already acted on this key calls preventDefault; running the global
+      // binding too would act twice on one press.
+      if (e.defaultPrevented) return;
       const t = e.target as HTMLElement;
       // never hijack keys (Del closing files, sbs ←/→/Tab, capture shortcuts)
       // while a form control or rich-text editor has focus
@@ -44,13 +106,23 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
       // several are destructive (Backspace closes images). aria-modal="true"
       // has to be backed by actually withholding the global map.
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      // AltGr arrives as ctrl+alt on Windows: AltGr+8/9 types "[" / "]" on a
+      // German layout and must not toggle the side panels. No binding wants
+      // a real Ctrl+Alt chord.
+      if (e.ctrlKey && e.altKey) return;
       const s = useViewer.getState();
       const mod = e.metaKey || e.ctrlKey;
+      // A focused menu owns its keys (Delete, arrows, letters): the plain-key
+      // map below would act on the workspace behind it. Ctrl/Meta app
+      // shortcuts above still work from a menu.
+      const inMenu = t.closest?.('[role="menu"], [role="menubar"]') != null;
 
-      if (mod && e.key.toLowerCase() === "z") {
+      const key = e.key.toLowerCase();
+      if (mod && (key === "z" || (key === "y" && !e.shiftKey && !e.altKey))) {
         e.preventDefault();
-        const entry = e.shiftKey ? s.redo() : s.undo();
-        const verb = e.shiftKey ? "redo" : "undo";
+        const isRedo = key === "y" || e.shiftKey;
+        const entry = isRedo ? s.redo() : s.undo();
+        const verb = isRedo ? "redo" : "undo";
         s.setStatus(
           entry ? `${verb}: ${undoLabel(entry)}` : `nothing to ${verb}`,
         );
@@ -89,7 +161,12 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
         return;
       }
       if (mod) return; // leave other ⌘/Ctrl chords to the browser
+      if (inMenu) return;
       if (s.cmdk) return; // palette owns the keyboard while open
+      // Alt chords belong to the menu bar / OS (Alt+F, Alt+D...), never to the
+      // single-key tool map.
+      if (e.altKey) return;
+      const inToolWindow = t.closest?.(".fvd-tool-window") != null;
 
       // Side-by-side compare: ←/→ step the FOCUSED pane within its bound
       // group (the other panes stay frozen); Tab cycles which pane is focused
@@ -194,6 +271,9 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
           break;
         case "Delete":
         case "Backspace":
+          // Destructive: not a chord (Shift+Delete), and never from a button
+          // inside a floating tool window, which has its own controls.
+          if (e.shiftKey || inToolWindow) return;
           // Precedence: a selected annotation/measure wins (active-editing
           // context); otherwise Del removes the selected file(s) from the
           // library panel. closeImage is session-only — the file on disk
@@ -240,13 +320,6 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
             })().catch((err: Error) => s.setStatus(err.message));
           }
           break;
-        case "Escape":
-          if (s.compareSet) s.exitCompare();
-          s.setCaptureMode("none");
-          s.setShorts(false);
-          s.setRadial(null);
-          s.setSelectedMulti([]);
-          break;
         // Arrows cycle through the open files (not pan the image — panning
         // is mouse-drag / the pan tool). ←/↑ previous, →/↓ next; wraps.
         case "ArrowLeft":
@@ -264,6 +337,6 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [stageRef]);
 }
 

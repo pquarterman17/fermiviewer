@@ -11,6 +11,7 @@ import {
   listWorkspaces,
   type WorkspaceInfo,
 } from "../../lib/api";
+import { useEscapeLayer } from "../../lib/escapeStack";
 import { useViewer } from "../../store/viewer";
 import Icon from "../icons/Icon";
 
@@ -44,6 +45,17 @@ export default function WorkspaceSwitcher() {
     return () => window.removeEventListener("mousedown", onDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Element-local Escape only works with focus inside the menu; this keeps
+  // the key from falling through to the tool/selection behind an open menu.
+  useEscapeLayer(
+    "overlay",
+    () => {
+      setOpen(false);
+      return true;
+    },
+    open,
+  );
 
   const onSwitch = (w: WorkspaceInfo) => {
     setOpen(false);

@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { useEscapeLayer } from "../../lib/escapeStack";
 import Icon from "../icons/Icon";
+import { disabledProps, noteId, ReasonNote } from "./menuDisabled";
 
 export interface MenuEntry {
   label?: string;
   shortcut?: string;
   disabled?: boolean;
+  /** Why the entry is unavailable; shown as its title and read as its
+   *  accessible description. Only used while `disabled`. */
+  disabledReason?: string;
   action?: () => void;
   kind?: "section" | "sep";
   submenu?: MenuEntry[];
@@ -17,6 +22,7 @@ export default function DesktopMenus({
   menus: Record<string, MenuEntry[]>;
 }) {
   const names = Object.keys(menus);
+  const scope = useId();
   const [open, setOpen] = useState<string | null>(null);
   const [openSub, setOpenSub] = useState<string | null>(null);
   const [topIndex, setTopIndex] = useState(0);
@@ -35,6 +41,18 @@ export default function DesktopMenus({
   }, [open]);
 
   useEffect(() => setOpenSub(null), [open]);
+
+  // The element-local Escape handlers only run while focus is inside the
+  // dropdown. With it open and focus elsewhere, Escape must still close it
+  // before anything behind (tool, selection) is touched.
+  useEscapeLayer(
+    "overlay",
+    () => {
+      setOpen(null);
+      return true;
+    },
+    open !== null,
+  );
 
   const focusTop = (index: number) => {
     const nextIndex = (index + names.length) % names.length;
@@ -81,8 +99,10 @@ export default function DesktopMenus({
     else if (e.key === "ArrowLeft") switchMenu(name, -1);
     else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
       openMenu(name, true);
-    } else if (e.key === "Escape") closeMenu();
-    else return;
+    } else if (e.key === "Escape") {
+      if (open) closeMenu();
+      else leaveBar();
+    } else return;
     e.preventDefault();
     e.stopPropagation();
   };
@@ -100,12 +120,12 @@ export default function DesktopMenus({
     else if (e.key === "End") focusItem(name, refs.length - 1);
     else if (e.key === "Escape") closeMenu();
     else if (e.key === "ArrowLeft") switchMenu(name, -1);
-    else if (e.key === "ArrowRight" && entry.submenu) {
+    else if (e.key === "ArrowRight" && entry.submenu && !entry.disabled) {
       const subKey = `${name}:${entry.label}`;
       setOpenSub(subKey);
       requestAnimationFrame(() => subRefs.current.get(subKey)?.[0]?.focus());
     } else if (e.key === "ArrowRight") switchMenu(name, 1);
-    else if ((e.key === "Enter" || e.key === " ") && entry.submenu) {
+    else if ((e.key === "Enter" || e.key === " ") && entry.submenu && !entry.disabled) {
       const subKey = `${name}:${entry.label}`;
       setOpenSub(subKey);
       requestAnimationFrame(() => subRefs.current.get(subKey)?.[0]?.focus());
@@ -138,7 +158,7 @@ export default function DesktopMenus({
         ? subRefs.current.get(parentKey)?.[parentIndex]
         : liveItems(name)[parentIndex];
       parent?.focus();
-    } else if (e.key === "ArrowRight" && entry.submenu) {
+    } else if (e.key === "ArrowRight" && entry.submenu && !entry.disabled) {
       const childKey = `${subKey}:${entry.label}`;
       setOpenSub(childKey);
       requestAnimationFrame(() => subRefs.current.get(childKey)?.[0]?.focus());
@@ -147,6 +167,19 @@ export default function DesktopMenus({
     e.preventDefault();
     e.stopPropagation();
   };
+
+  // Where focus was before it entered the menubar (relatedTarget of the first
+  // focus into it), so a command or F10 can hand it back instead of leaving
+  // it parked on a menu-bar button.
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+  const leaveBar = () => {
+    setOpen(null);
+    const prev = prevFocusRef.current;
+    if (prev?.isConnected && !rootRef.current?.contains(prev)) prev.focus();
+    else (document.activeElement as HTMLElement | null)?.blur();
+  };
+  const leaveBarRef = useRef(leaveBar);
+  leaveBarRef.current = leaveBar;
 
   const run = (entry: MenuEntry) => {
     if (entry.disabled || !entry.action) return;
@@ -158,10 +191,82 @@ export default function DesktopMenus({
     setOpen(null);
     trigger?.focus();
     entry.action();
+    // Unless the command moved focus itself, give it back to where it was.
+    if (trigger && document.activeElement === trigger) leaveBar();
   };
 
+  // Alt+letter opens the menu that starts with the letter (repeat cycles
+  // between menus sharing it); F10 moves focus to the bar. A modal dialog
+  // withholds both, as it does the other global shortcuts.
+  const namesRef = useRef(names);
+  namesRef.current = names;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const openMenuRef = useRef(openMenu);
+  openMenuRef.current = openMenu;
+  const focusTopRef = useRef(focusTop);
+  focusTopRef.current = focusTop;
+  const topIndexRef = useRef(topIndex);
+  topIndexRef.current = topIndex;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      // Typing in a field: Alt+letter / F10 are the field's (or the OS's).
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      )
+        return;
+      // A right-click menu elsewhere on the page owns the keyboard; opening a
+      // dropdown beside it would leave two menus open. (Our own dropdowns
+      // live inside the menubar root and are not counted.)
+      const root = rootRef.current;
+      const foreignMenu = Array.from(
+        document.querySelectorAll('[role="menu"]'),
+      ).some((m) => !root?.contains(m));
+      if (foreignMenu) return;
+      if (e.key === "F10" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        if (root?.contains(document.activeElement)) leaveBarRef.current();
+        else focusTopRef.current(topIndexRef.current);
+        return;
+      }
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      // AltGr (reported as ctrl+alt on Windows, AltGraph state elsewhere)
+      // types characters; it is not a menu mnemonic.
+      if (e.getModifierState?.("AltGraph")) return;
+      // Latin letter from the key; on a non-Latin layout fall back to the
+      // physical key so Alt+F still opens File.
+      let letter: string | null = null;
+      if (/^[a-z]$/i.test(e.key)) letter = e.key.toLowerCase();
+      else if (/^Key[A-Z]$/.test(e.code ?? "")) letter = e.code.slice(3).toLowerCase();
+      if (letter == null) return;
+      const all = namesRef.current;
+      const hits = all.filter((n) => n.toLowerCase().startsWith(letter));
+      if (hits.length === 0) return;
+      const at = hits.indexOf(openRef.current ?? "");
+      e.preventDefault();
+      openMenuRef.current(hits[(at + 1) % hits.length], true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <div className="fvd-desktop-menus" role="menubar" ref={rootRef}>
+    <div
+      className="fvd-desktop-menus"
+      role="menubar"
+      ref={rootRef}
+      onFocusCapture={(e) => {
+        const from = e.relatedTarget as HTMLElement | null;
+        if (!rootRef.current?.contains(from)) prevFocusRef.current = from;
+      }}
+    >
       {Object.entries(menus).map(([name, entries]) => {
         let itemIndex = 0;
         return (
@@ -197,8 +302,10 @@ export default function DesktopMenus({
                         {entry.label}
                       </div>
                     );
-                  const focusIndex = entry.disabled ? -1 : itemIndex++;
+                  // a disabled entry is still a keyboard stop (aria-disabled)
+                  const focusIndex = itemIndex++;
                   const subKey = `${name}:${entry.label}`;
+                  const reasonId = noteId(scope, subKey);
                   return (
                     <div
                       key={entryIndex}
@@ -220,10 +327,14 @@ export default function DesktopMenus({
                         type="button"
                         role="menuitem"
                         className={`fvd-menu-entry${entry.submenu ? " has-sub" : ""}`}
-                        disabled={entry.disabled}
+                        {...disabledProps(entry.disabled, entry.disabledReason, reasonId)}
                         aria-haspopup={entry.submenu ? "menu" : undefined}
                         aria-expanded={entry.submenu ? openSub === subKey : undefined}
-                        onClick={() => entry.submenu ? setOpenSub(subKey) : run(entry)}
+                        onClick={() => {
+                          if (entry.disabled) return;
+                          if (entry.submenu) setOpenSub(subKey);
+                          else run(entry);
+                        }}
                         onKeyDown={(e) => mainKeyDown(e, name, focusIndex, entry)}
                       >
                         <span>{entry.label}</span>
@@ -235,7 +346,12 @@ export default function DesktopMenus({
                           )
                         )}
                       </button>
-                      {entry.submenu && openSub?.startsWith(subKey) && (
+                      <ReasonNote
+                        id={reasonId}
+                        disabled={entry.disabled}
+                        reason={entry.disabledReason}
+                      />
+                      {entry.submenu && !entry.disabled && openSub?.startsWith(subKey) && (
                         <Submenu
                           entries={entry.submenu}
                           name={name}
@@ -292,14 +408,16 @@ function Submenu({
     entry: MenuEntry,
   ) => void;
 }) {
+  const scope = useId();
   let focusIndex = 0;
   return (
     <div className="fvd-menu-dropdown fvd-submenu" role="menu">
       {entries.map((entry, entryIndex) => {
         if (entry.kind === "sep")
           return <span key={entryIndex} className="fvd-menu-sep" role="separator" />;
-        const index = entry.disabled ? -1 : focusIndex++;
+        const index = focusIndex++;
         const childKey = `${subKey}:${entry.label}`;
+        const reasonId = noteId(scope, childKey);
         return (
           <div
             key={entryIndex}
@@ -319,11 +437,12 @@ function Submenu({
               type="button"
               role="menuitem"
               className={`fvd-menu-entry${entry.submenu ? " has-sub" : ""}`}
-              disabled={entry.disabled}
+              {...disabledProps(entry.disabled, entry.disabledReason, reasonId)}
               aria-haspopup={entry.submenu ? "menu" : undefined}
               aria-expanded={entry.submenu ? openSub?.startsWith(childKey) : undefined}
               onClick={(e) => {
                 e.stopPropagation();
+                if (entry.disabled) return;
                 if (entry.submenu) setOpenSub(childKey);
                 else onRun(entry);
               }}
@@ -338,7 +457,12 @@ function Submenu({
                 entry.shortcut && <span className="fvd-shortcut">{entry.shortcut}</span>
               )}
             </button>
-            {entry.submenu && openSub?.startsWith(childKey) && (
+            <ReasonNote
+              id={reasonId}
+              disabled={entry.disabled}
+              reason={entry.disabledReason}
+            />
+            {entry.submenu && !entry.disabled && openSub?.startsWith(childKey) && (
               <Submenu
                 entries={entry.submenu}
                 name={name}

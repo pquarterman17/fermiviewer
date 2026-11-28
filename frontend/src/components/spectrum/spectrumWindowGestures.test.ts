@@ -117,12 +117,12 @@ describe("attachWindowGestures", () => {
     expect(onLive).toHaveBeenLastCalledWith({ signal: { lo: 22, hi: 62 } });
   });
 
-  it("stops arrow keys from reaching the app's global hotkeys", () => {
-    const global = vi.fn();
+  it("marks arrow keys handled so the app's global hotkeys skip them", () => {
+    const global = vi.fn((e: Event) => e.defaultPrevented);
     document.addEventListener("keydown", global);
     fireEvent.keyDown(host, { key: "ArrowRight" });
-    expect(global).not.toHaveBeenCalled();
     document.removeEventListener("keydown", global);
+    expect(global).toHaveReturnedWith(true);
   });
 
   it("makes the host focusable and focuses it on claim", () => {

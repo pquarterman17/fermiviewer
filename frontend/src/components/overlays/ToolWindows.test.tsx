@@ -209,14 +209,14 @@ describe("ToolWindows", () => {
   it("restores the preferred elemental size for either modality", async () => {
     localStorage.setItem(
       "fv_tool_size_elemental",
-      JSON.stringify({ width: 760, height: 700 }),
+      JSON.stringify({ width: 760, height: 600 }),
     );
     useViewer.setState({ tools: [{ kind: "eels", x: 10, y: 20, z: 1 }] });
     render(<ToolWindows />);
     const content = await screen.findByText("Elemental workspace content");
     expect(content.closest(".fvd-tool-window")).toHaveStyle({
       width: "760px",
-      height: "700px",
+      height: "600px",
     });
   });
 
@@ -230,7 +230,8 @@ describe("ToolWindows", () => {
     const content = await screen.findByText("Elemental workspace content");
     expect(content.closest(".fvd-tool-window")).toHaveStyle({
       width: `${window.innerWidth - 18}px`,
-      height: `${window.innerHeight - 28}px`,
+      // capped like the CSS: min(82vh, 100vh - 16px)
+      height: `${Math.min(0.82 * window.innerHeight, window.innerHeight - 16)}px`,
     });
   });
 
@@ -259,10 +260,10 @@ describe("ToolWindows", () => {
     });
 
     fireEvent.pointerDown(grip, { pointerId: 1, clientX: 680, clientY: 620 });
-    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 760, clientY: 700 });
-    fireEvent.pointerUp(grip, { pointerId: 1, clientX: 760, clientY: 700 });
+    fireEvent.pointerMove(grip, { pointerId: 1, clientX: 760, clientY: 600 });
+    fireEvent.pointerUp(grip, { pointerId: 1, clientX: 760, clientY: 600 });
 
     expect(JSON.parse(localStorage.getItem("fv_tool_size_elemental") ?? "null"))
-      .toEqual({ width: 760, height: 700 });
+      .toEqual({ width: 760, height: 600 });
   });
 });

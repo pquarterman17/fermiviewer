@@ -149,4 +149,30 @@ describe("PrefsWindow", () => {
     expect(container).toBeEmptyDOMElement();
     state.prefsOpen = true;
   });
+
+  it("Tools & Layout: keep-tool-armed toggle is off by default and persists", () => {
+    render(<PrefsWindow />);
+    fireEvent.click(screen.getByText("Tools & Layout"));
+    const box = screen
+      .getByText("Keep tool armed after use")
+      .closest(".fvd-prefs-row")!
+      .querySelector("input[type=checkbox]") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByText("Save"));
+    expect(loadPrefs().keepToolArmed).toBe(true);
+  });
+
+  it("Tools & Layout: show-toolbar-labels toggle is off by default and persists", () => {
+    render(<PrefsWindow />);
+    fireEvent.click(screen.getByText("Tools & Layout"));
+    const box = screen
+      .getByText("Show toolbar labels")
+      .closest(".fvd-prefs-row")!
+      .querySelector("input[type=checkbox]") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByText("Save"));
+    expect(loadPrefs().showToolbarLabels).toBe(true);
+  });
 });

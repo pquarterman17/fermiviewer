@@ -175,7 +175,7 @@ export default function EdsMapsTab({
     } finally {
       setIdBusy(false);
     }
-  }, [activeId, bg, e0Kev, report, stillOpen]);
+  }, [activeId, bg, e0Kev, report, setSpecies, stillOpen]);
 
   // Auto-ID when a cube becomes active: the user should never face a blank
   // element box on a dataset whose elements are sitting in its own spectrum.

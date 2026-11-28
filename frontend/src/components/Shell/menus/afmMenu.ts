@@ -62,12 +62,16 @@ export function buildAfmMenu(ctx: MenuCtx): Entry {
       {
         label: "Prepare",
         disabled: noHeightMap,
+        disabledReason: "Needs an AFM height-map channel",
         submenu: [
-          { label: "Plane Level…", disabled: noHeightMap, action: () => void levelWith("plane_level") },
-          { label: "Level Rows…", disabled: noHeightMap, action: () => void levelWith("row_level") },
+          { label: "Plane Level…", disabled: noHeightMap, disabledReason: "Needs an AFM height-map channel", action: () => void levelWith("plane_level") },
+          { label: "Level Rows…", disabled: noHeightMap, disabledReason: "Needs an AFM height-map channel", action: () => void levelWith("row_level") },
           {
             label: "Three-Point Level (last angle / triangle)",
             disabled: noHeightMap || threePoints() === null,
+            disabledReason: noHeightMap
+              ? "Needs an AFM height-map channel"
+              : "Draw an angle or triangle on the image first",
             action: () => {
               const pts = threePoints();
               if (!id || !pts) return;
@@ -80,16 +84,18 @@ export function buildAfmMenu(ctx: MenuCtx): Entry {
                 .catch((e: Error) => store.setStatus(`three-point level: ${e.message}`));
             },
           },
-          { label: "Remove Scars…", disabled: noHeightMap, action: () => void levelWith("scar_removal") },
-          { label: "Fix Zero…", disabled: noHeightMap, action: () => void levelWith("zero_level") },
+          { label: "Remove Scars…", disabled: noHeightMap, disabledReason: "Needs an AFM height-map channel", action: () => void levelWith("scar_removal") },
+          { label: "Fix Zero…", disabled: noHeightMap, disabledReason: "Needs an AFM height-map channel", action: () => void levelWith("zero_level") },
         ],
       },
       {
         label: "Channels",
         disabled: noChannelSource,
+        disabledReason: "Needs an image with several channels",
         submenu: [{
           label: "Open Other Channels",
           disabled: noChannelSource,
+          disabledReason: "Needs an image with several channels",
           action: () => {
             if (!id) return;
             openAfmChannels(id)
@@ -108,25 +114,30 @@ export function buildAfmMenu(ctx: MenuCtx): Entry {
       {
         label: "Surface Analysis",
         disabled: noHeightMap,
+        disabledReason: "Needs an AFM height-map channel",
         submenu: [
           {
             label: "ISO 25178 & Surface Maps…",
             disabled: noHeightMap,
+            disabledReason: "Needs an AFM height-map channel",
             action: () => store.openTool("afmsurface"),
           },
           {
             label: "2-D Power Spectrum…",
             disabled: noHeightMap,
+            disabledReason: "Needs an AFM height-map channel",
             action: () => store.openTool("afmsurface"),
           },
           {
             label: "Autocorrelation…",
             disabled: noHeightMap,
+            disabledReason: "Needs an AFM height-map channel",
             action: () => store.openTool("afmsurface"),
           },
           {
             label: "Step Height…",
             disabled: noHeightMap,
+            disabledReason: "Needs an AFM height-map channel",
             action: () => store.openTool("afmstep"),
           },
         ],
@@ -140,10 +151,11 @@ export function buildAfmMenu(ctx: MenuCtx): Entry {
       {
         label: "Visualize & Segment",
         disabled: noHeightMap,
+        disabledReason: "Needs an AFM height-map channel",
         submenu: [
-          { label: "3-D Surface", disabled: noHeightMap, action: () => store.openTool("surface") },
-          { label: "Particles…", disabled: noHeightMap, action: () => openStructureWorkshop("Particles") },
-          { label: "Grains…", disabled: noHeightMap, action: () => openStructureWorkshop("Grains") },
+          { label: "3-D Surface", disabled: noHeightMap, disabledReason: "Needs an AFM height-map channel", action: () => store.openTool("surface") },
+          { label: "Particles…", disabled: noHeightMap, disabledReason: "Needs an AFM height-map channel", action: () => openStructureWorkshop("Particles") },
+          { label: "Grains…", disabled: noHeightMap, disabledReason: "Needs an AFM height-map channel", action: () => openStructureWorkshop("Grains") },
         ],
       },
     ],

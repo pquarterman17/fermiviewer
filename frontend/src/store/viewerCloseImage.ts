@@ -10,6 +10,7 @@ import type { StateCreator } from "zustand";
 
 import { closeImage as apiClose } from "../lib/api";
 import { pruneGroups } from "../lib/groups";
+import { trySetItem } from "../lib/safeStorage";
 import { useSpecies } from "./species";
 import { VIEWS_KEY } from "./viewerSession";
 import type { ViewerState } from "./viewerState";
@@ -68,7 +69,7 @@ export function createCloseAction(set: Set): Pick<ViewerState, "closeImage"> {
         for (const m of closed) delete roiStats[m.id];
         const savedRois = { ...s.savedRois };
         delete savedRois[id];
-        localStorage.setItem(VIEWS_KEY, JSON.stringify(views));
+        trySetItem(VIEWS_KEY, JSON.stringify(views));
         surviving = Object.keys(images);
         return {
           images,

@@ -82,6 +82,7 @@ export default function ElementalWorkshop() {
     setTab("quantify");
     const saved = workflow.record.params?.elements;
     if (Array.isArray(saved)) setElements(saved.filter((x): x is string => typeof x === "string").join(", "));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setElements is re-created every render; listing it would re-run the effect on every render
   }, [workflow, meta]);
   // Maps' bg/beam-energy used to be hardcoded here; now they live in the
   // species store, keyed per image, so a later Explore control writing to

@@ -20,6 +20,7 @@ from fermiviewer.calc.table_export import (
     table_to_csv_bytes,
     table_to_json_bytes,
 )
+from fermiviewer.csv_safe import with_excel_bom
 
 router = APIRouter(prefix="/api")
 
@@ -61,7 +62,8 @@ def export_table(req: TableExportRequest) -> Response:
         raise HTTPException(422, f"format must be one of {sorted(_MEDIA)}")
     try:
         if req.format == "csv":
-            data = table_to_csv_bytes(req.columns, req.rows, req.units)
+            # HTTP download only: Excel needs the BOM to read non-ASCII as UTF-8
+            data = with_excel_bom(table_to_csv_bytes(req.columns, req.rows, req.units))
         else:
             data = table_to_json_bytes(req.columns, req.rows, req.units)
     except TableShapeError as exc:

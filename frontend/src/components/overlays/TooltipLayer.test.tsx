@@ -27,7 +27,7 @@ describe("TooltipLayer", () => {
     // nothing shows before the dwell elapses
     expect(screen.queryByText("Measure distance")).toBeNull();
 
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getByText("Measure distance")).toBeInTheDocument();
     expect(screen.getByText("D")).toBeInTheDocument(); // shortcut in <kbd>
 
@@ -49,7 +49,7 @@ describe("TooltipLayer", () => {
         .getByText("▦")
         .dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getByText("Thumbnail view")).toBeInTheDocument();
   });
 
@@ -70,7 +70,7 @@ describe("TooltipLayer", () => {
         .getByText("ROI")
         .dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getByRole("tooltip")).toHaveTextContent("ROI statistics");
     expect(screen.getByRole("tooltip")).toHaveTextContent(
       "Drag a region to calculate summary statistics.",
@@ -94,7 +94,7 @@ describe("TooltipLayer", () => {
     act(() => {
       btn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     // description points at the detail + shortcut nodes, NOT the whole chip
     // (whose label would duplicate the accessible name)
     expect(btn).toHaveAttribute(
@@ -118,7 +118,7 @@ describe("TooltipLayer", () => {
     act(() => {
       btn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getByText("Thumbnail view")).toBeInTheDocument(); // chip shows
     expect(btn).not.toHaveAttribute("aria-describedby"); // name not repeated
   });
@@ -143,7 +143,7 @@ describe("TooltipLayer", () => {
         .getByText("✎")
         .dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getByRole("tooltip").style.left).toBe("108px"); // 8 + 200/2
     widthSpy.mockRestore();
   });
@@ -163,14 +163,14 @@ describe("TooltipLayer", () => {
     act(() => {
       btn.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getByText("Measure distance")).toBeInTheDocument();
 
     act(() => {
       btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
       btn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.queryByText("Measure distance")).toBeNull();
   });
 
@@ -188,7 +188,7 @@ describe("TooltipLayer", () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
       btn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     });
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getByText("Measure distance")).toBeInTheDocument();
   });
 
@@ -215,7 +215,7 @@ describe("TooltipLayer", () => {
         <TooltipLayer />
       </>,
     );
-    act(() => vi.advanceTimersByTime(400));
+    act(() => { vi.advanceTimersByTime(400); });
     expect(screen.queryByText("Delete last annotation")).toBeNull();
   });
 });

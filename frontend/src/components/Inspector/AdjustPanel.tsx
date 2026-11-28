@@ -10,51 +10,9 @@ import { loadPrefs } from "../../lib/prefs";
 import { useStageInfo } from "../../store/stage";
 import { DEFAULT_DISPLAY, useViewer } from "../../store/viewer";
 import Card from "./Card";
+import NumField from "./NumField";
 
 const HIST_H = 80;
-
-/** Number input that only resyncs from props when not being edited, so
- *  typing isn't clobbered by the live store value it commits to. */
-function NumField(props: {
-  value: number | null;
-  onCommit: (v: number) => void;
-  step?: number;
-  title?: string;
-  /** problem with a typed value (not committed, field flagged), or null */
-  validate?: (v: number) => string | null;
-}) {
-  const { value, onCommit, step, title, validate } = props;
-  const [text, setText] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const focused = useRef(false);
-  useEffect(() => {
-    if (!focused.current) setText(value == null ? "" : String(value));
-  }, [value]);
-  return (
-    <input
-      type="number"
-      className={`fvd-numfield${err ? " invalid" : ""}`}
-      title={err ?? title}
-      aria-invalid={err ? true : undefined}
-      step={step}
-      value={text}
-      onFocus={() => (focused.current = true)}
-      onBlur={() => {
-        focused.current = false;
-        setErr(null);
-        setText(value == null ? "" : String(value));
-      }}
-      onChange={(e) => {
-        setText(e.target.value);
-        const v = Number(e.target.value);
-        if (e.target.value === "" || !Number.isFinite(v)) return setErr(null);
-        const problem = validate?.(v) ?? null;
-        setErr(problem);
-        if (!problem) onCommit(v);
-      }}
-    />
-  );
-}
 
 export default function AdjustPanel() {
   const activeId = useViewer((s) => s.activeId);
@@ -377,10 +335,23 @@ export default function AdjustPanel() {
           </div>
           <div className="fvd-zscale-row">
             <NumField
+              key={`lo:${activeId}`}
               title="Minimum (black point)"
               value={Number(toReal(display.lo, raster).toPrecision(6))}
               validate={(v) =>
-                v < toReal(display.hi, raster) ? null : "Minimum must be below the maximum"
+                v < toReal(display.hi, raster)
+                  ? null
+                  : "Minimum must be below the maximum"
+              }
+              // the data range bounds the window: typing 12 on 336–866 holds
+              // 336, shows 336, and writes nothing (no no-op history step)
+              normalize={(v) =>
+                Number(
+                  toReal(
+                    Math.min(toNorm(v, raster), display.hi - 1 / 255),
+                    raster,
+                  ).toPrecision(6),
+                )
               }
               onCommit={(v) =>
                 setDisplay(activeId, {
@@ -390,10 +361,21 @@ export default function AdjustPanel() {
             />
             <span className="dash">–</span>
             <NumField
+              key={`hi:${activeId}`}
               title="Maximum (white point)"
               value={Number(toReal(display.hi, raster).toPrecision(6))}
               validate={(v) =>
-                v > toReal(display.lo, raster) ? null : "Maximum must be above the minimum"
+                v > toReal(display.lo, raster)
+                  ? null
+                  : "Maximum must be above the minimum"
+              }
+              normalize={(v) =>
+                Number(
+                  toReal(
+                    Math.max(toNorm(v, raster), display.lo + 1 / 255),
+                    raster,
+                  ).toPrecision(6),
+                )
               }
               onCommit={(v) =>
                 setDisplay(activeId, {
@@ -406,13 +388,16 @@ export default function AdjustPanel() {
           <div className="fvd-zscale-row">
             <span className="k">Tick step</span>
             <NumField
+              key={`tickStep:${activeId}`}
               title="Colorbar tick interval (0 = auto)"
               value={
                 display.tickStep && display.tickStep > 0
                   ? display.tickStep
                   : null
               }
-              validate={(v) => (v >= 0 ? null : "Tick step must be 0 (auto) or more")}
+              validate={(v) =>
+                v >= 0 ? null : "Tick step must be 0 (auto) or more"
+              }
               onCommit={(v) => setDisplay(activeId, { tickStep: v })}
             />
             <span className="unit">{unit}</span>
@@ -441,6 +426,7 @@ export default function AdjustPanel() {
           <div className="fvd-zscale-row">
             <span className="k">Tick count</span>
             <NumField
+              key={`tickCount:${activeId}`}
               title="Number of colorbar ticks (overrides step when > 0; 0 = use step)"
               value={
                 display.tickCount && display.tickCount > 0
@@ -467,6 +453,7 @@ export default function AdjustPanel() {
           <div className="fvd-zscale-row">
             <span className="k">Tick font</span>
             <NumField
+              key={`tickFont:${activeId}`}
               title="Colorbar tick-label font size (px; default 40)"
               value={
                 display.tickFontSize && display.tickFontSize > 0
@@ -476,7 +463,9 @@ export default function AdjustPanel() {
               validate={(v) =>
                 v >= 6 && v <= 120 ? null : "Tick font must be 6–120 px"
               }
-              onCommit={(v) => setDisplay(activeId, { tickFontSize: Math.round(v) })}
+              onCommit={(v) =>
+                setDisplay(activeId, { tickFontSize: Math.round(v) })
+              }
             />
             <span className="unit">px</span>
             {display.tickFontSize && (

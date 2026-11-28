@@ -417,7 +417,7 @@ export default function ExportDialog() {
               </div>
             )}
 
-            <div className="fvd-ws-row">
+            <div className="fvd-ws-row fvd-export-include">
               <span className="k">Include</span>
               <label className={`fvd-check${canBar ? "" : " disabled"}`}>
                 <input

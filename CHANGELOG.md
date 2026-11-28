@@ -13,6 +13,59 @@ commit list.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-11-28
+
+Security hardening, keyboard and dialog fixes, and preferences that survive
+port changes. Ported from the sibling app quantized.
+
+### Security
+- **Per-launch API token.** Every `/api` request and the WebSocket need a
+  token the launcher generates; the browser gets it once via the launch link
+  and keeps it in an HttpOnly cookie. Other local programs can no longer
+  drive the API. See `docs/api_auth.md`.
+- **Own-origin check.** Pages on other localhost ports can no longer call the
+  API.
+- **Content-Security-Policy** on the app and the desktop splash, and a cap on
+  request body size.
+- **CSV exports** neutralize cells that would run as spreadsheet formulas.
+- The token never appears in logs, terminal output or process arguments.
+  `fv --print-url` (headless/SSH) writes the launch link to a private file.
+- `/docs` and `/openapi.json` are switched off.
+
+### Added
+- **One Esc, one layer:** Esc closes only the innermost thing (menu, tool,
+  compare, selection).
+- **Alt+letter and F10** open and focus the menu bar.
+- Preferences **Keep tool armed after use** and **Show toolbar labels**
+  (both off by default).
+- Greyed-out menu items are focusable and say why they are disabled.
+- Tool windows resize from any edge.
+
+### Changed
+- **Number fields apply on Enter or when you leave the field**, not on every
+  keystroke, and no longer snap back while you type. Esc reverts.
+- Clicking outside an edited dialog asks before discarding changes; Esc still
+  cancels.
+- **Preferences are stored by the server**, so they survive a port change.
+  The desktop (pywebview) window no longer runs in private mode.
+- The desktop shell starts its own server instead of reusing a running one;
+  that server exits when the shell does.
+- CSV exports include a UTF-8 BOM so µ, Å and ± open correctly in Excel.
+
+### Fixed
+- One arrow key in the filmstrip moving two images; hotkeys firing inside
+  menus and text fields.
+- Tool windows lost off-screen or under the menu bar; right-click menus
+  opening off-screen and not usable from the keyboard.
+- A slow profile result landing on the wrong image.
+- A panel that failed to load once never recovering.
+- Full or blocked browser storage breaking pan and zoom.
+- File drops on the Windows app; in-place Windows upgrades failing while the
+  server was running.
+- Layout overlaps between the scale chip, capture banner and floating
+  toolbar; the Export dialog's Include row; the Preferences dialog jumping
+  between tabs.
+
 ## [0.11.1] - 2026-11-01
 
 Security update for the desktop updater and image decoding.
