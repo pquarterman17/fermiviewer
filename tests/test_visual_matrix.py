@@ -59,5 +59,8 @@ def test_amber_keeps_capture_feedback_distinct(theme: str) -> None:
 
 def test_disabled_menu_entries_do_not_receive_hover_accent() -> None:
     """Disabled native and class-based menu entries stay visually muted."""
-    assert ".fvd-menu-entry:not(:disabled):not(.disabled):hover" in SHELL_CSS
+    assert (
+        '.fvd-menu-entry:not(:disabled):not(.disabled):not([aria-disabled="true"]):hover'
+        in SHELL_CSS
+    )
     assert not re.search(r"(?m)^\.fvd-menu-entry:hover\s*\{", SHELL_CSS)

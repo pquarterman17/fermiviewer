@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import Icon from "../icons/Icon";
+import { disabledProps, noteId, ReasonNote } from "./menuDisabled";
 
 export interface MenuEntry {
   label?: string;
   shortcut?: string;
   disabled?: boolean;
+  /** Why the entry is unavailable; shown as its title and read as its
+   *  accessible description. Only used while `disabled`. */
+  disabledReason?: string;
   action?: () => void;
   kind?: "section" | "sep";
   submenu?: MenuEntry[];
@@ -17,6 +21,7 @@ export default function DesktopMenus({
   menus: Record<string, MenuEntry[]>;
 }) {
   const names = Object.keys(menus);
+  const scope = useId();
   const [open, setOpen] = useState<string | null>(null);
   const [openSub, setOpenSub] = useState<string | null>(null);
   const [topIndex, setTopIndex] = useState(0);
@@ -100,12 +105,12 @@ export default function DesktopMenus({
     else if (e.key === "End") focusItem(name, refs.length - 1);
     else if (e.key === "Escape") closeMenu();
     else if (e.key === "ArrowLeft") switchMenu(name, -1);
-    else if (e.key === "ArrowRight" && entry.submenu) {
+    else if (e.key === "ArrowRight" && entry.submenu && !entry.disabled) {
       const subKey = `${name}:${entry.label}`;
       setOpenSub(subKey);
       requestAnimationFrame(() => subRefs.current.get(subKey)?.[0]?.focus());
     } else if (e.key === "ArrowRight") switchMenu(name, 1);
-    else if ((e.key === "Enter" || e.key === " ") && entry.submenu) {
+    else if ((e.key === "Enter" || e.key === " ") && entry.submenu && !entry.disabled) {
       const subKey = `${name}:${entry.label}`;
       setOpenSub(subKey);
       requestAnimationFrame(() => subRefs.current.get(subKey)?.[0]?.focus());
@@ -138,7 +143,7 @@ export default function DesktopMenus({
         ? subRefs.current.get(parentKey)?.[parentIndex]
         : liveItems(name)[parentIndex];
       parent?.focus();
-    } else if (e.key === "ArrowRight" && entry.submenu) {
+    } else if (e.key === "ArrowRight" && entry.submenu && !entry.disabled) {
       const childKey = `${subKey}:${entry.label}`;
       setOpenSub(childKey);
       requestAnimationFrame(() => subRefs.current.get(childKey)?.[0]?.focus());
@@ -197,8 +202,10 @@ export default function DesktopMenus({
                         {entry.label}
                       </div>
                     );
-                  const focusIndex = entry.disabled ? -1 : itemIndex++;
+                  // a disabled entry is still a keyboard stop (aria-disabled)
+                  const focusIndex = itemIndex++;
                   const subKey = `${name}:${entry.label}`;
+                  const reasonId = noteId(scope, subKey);
                   return (
                     <div
                       key={entryIndex}
@@ -220,10 +227,14 @@ export default function DesktopMenus({
                         type="button"
                         role="menuitem"
                         className={`fvd-menu-entry${entry.submenu ? " has-sub" : ""}`}
-                        disabled={entry.disabled}
+                        {...disabledProps(entry.disabled, entry.disabledReason, reasonId)}
                         aria-haspopup={entry.submenu ? "menu" : undefined}
                         aria-expanded={entry.submenu ? openSub === subKey : undefined}
-                        onClick={() => entry.submenu ? setOpenSub(subKey) : run(entry)}
+                        onClick={() => {
+                          if (entry.disabled) return;
+                          if (entry.submenu) setOpenSub(subKey);
+                          else run(entry);
+                        }}
                         onKeyDown={(e) => mainKeyDown(e, name, focusIndex, entry)}
                       >
                         <span>{entry.label}</span>
@@ -235,7 +246,12 @@ export default function DesktopMenus({
                           )
                         )}
                       </button>
-                      {entry.submenu && openSub?.startsWith(subKey) && (
+                      <ReasonNote
+                        id={reasonId}
+                        disabled={entry.disabled}
+                        reason={entry.disabledReason}
+                      />
+                      {entry.submenu && !entry.disabled && openSub?.startsWith(subKey) && (
                         <Submenu
                           entries={entry.submenu}
                           name={name}
@@ -292,14 +308,16 @@ function Submenu({
     entry: MenuEntry,
   ) => void;
 }) {
+  const scope = useId();
   let focusIndex = 0;
   return (
     <div className="fvd-menu-dropdown fvd-submenu" role="menu">
       {entries.map((entry, entryIndex) => {
         if (entry.kind === "sep")
           return <span key={entryIndex} className="fvd-menu-sep" role="separator" />;
-        const index = entry.disabled ? -1 : focusIndex++;
+        const index = focusIndex++;
         const childKey = `${subKey}:${entry.label}`;
+        const reasonId = noteId(scope, childKey);
         return (
           <div
             key={entryIndex}
@@ -319,11 +337,12 @@ function Submenu({
               type="button"
               role="menuitem"
               className={`fvd-menu-entry${entry.submenu ? " has-sub" : ""}`}
-              disabled={entry.disabled}
+              {...disabledProps(entry.disabled, entry.disabledReason, reasonId)}
               aria-haspopup={entry.submenu ? "menu" : undefined}
               aria-expanded={entry.submenu ? openSub?.startsWith(childKey) : undefined}
               onClick={(e) => {
                 e.stopPropagation();
+                if (entry.disabled) return;
                 if (entry.submenu) setOpenSub(childKey);
                 else onRun(entry);
               }}
@@ -338,7 +357,12 @@ function Submenu({
                 entry.shortcut && <span className="fvd-shortcut">{entry.shortcut}</span>
               )}
             </button>
-            {entry.submenu && openSub?.startsWith(childKey) && (
+            <ReasonNote
+              id={reasonId}
+              disabled={entry.disabled}
+              reason={entry.disabledReason}
+            />
+            {entry.submenu && !entry.disabled && openSub?.startsWith(childKey) && (
               <Submenu
                 entries={entry.submenu}
                 name={name}

@@ -5,6 +5,8 @@
 // Extracted verbatim from MeasureOverlay.tsx. It renders a fragment of the
 // same two sibling divs in the same order, so the overlay's DOM is unchanged.
 
+import { useId } from "react";
+
 import type { Size } from "../../lib/geometry";
 import { linearUnitToNm, type DisplayUnit } from "../../lib/lengthUnits";
 import { loadPrefs } from "../../lib/prefs";
@@ -17,6 +19,7 @@ import {
   type View,
 } from "../../store/viewer";
 import ContextMenuShell from "../overlays/ContextMenuShell";
+import { disabledProps, noteId, ReasonNote } from "../Shell/menuDisabled";
 import { findHoleHost } from "./pointerDecisions";
 
 /** The Units group's fixed option list — value `undefined` is "Image
@@ -80,6 +83,8 @@ export default function MeasureCtxMenu({
   img,
   onClose,
 }: Props) {
+  const scope = useId();
+  const unitsNote = noteId(scope, "units");
   const setMeasureStyle = useViewer((s) => s.setMeasureStyle);
   const setMeasureFontSize = useViewer((s) => s.setMeasureFontSize);
   const setMeasureDisplayUnit = useViewer((s) => s.setMeasureDisplayUnit);
@@ -275,7 +280,7 @@ export default function MeasureCtxMenu({
                   role="menuitem"
                   key={opt.label}
                   className="fvd-ctx-item"
-                  disabled={!!unitsDisabledReason}
+                  {...disabledProps(!!unitsDisabledReason, unitsDisabledReason ?? undefined, unitsNote)}
                   title={
                     unitsDisabledReason ??
                     (opt.value === undefined
@@ -283,6 +288,7 @@ export default function MeasureCtxMenu({
                       : `Display this measure's label in ${opt.label}`)
                   }
                   onClick={() => {
+                    if (unitsDisabledReason) return;
                     setMeasureDisplayUnit(imageId, at.mid, opt.value);
                     onClose();
                   }}
@@ -295,18 +301,24 @@ export default function MeasureCtxMenu({
             <button
               role="menuitem"
               className="fvd-ctx-item"
-              disabled={!!unitsDisabledReason}
+              {...disabledProps(!!unitsDisabledReason, unitsDisabledReason ?? undefined, unitsNote)}
               title={
                 unitsDisabledReason ??
                 "Apply this measure's unit choice to every measure on this image"
               }
               onClick={() => {
+                if (unitsDisabledReason) return;
                 setAllMeasureDisplayUnits(imageId, target?.displayUnit);
                 onClose();
               }}
             >
               Apply to all measures on this image
             </button>
+            <ReasonNote
+              id={unitsNote}
+              disabled={!!unitsDisabledReason}
+              reason={unitsDisabledReason ?? undefined}
+            />
           </>
         )}
         {holeHostId && (

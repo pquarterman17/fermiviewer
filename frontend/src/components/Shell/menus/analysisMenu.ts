@@ -52,41 +52,49 @@ export function buildAnalysisMenu(ctx: MenuCtx): Entry[] {
         {
           label: "Atom Columns…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => openStructureWorkshop("Atoms"),
         },
         {
           label: "Particles…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => openStructureWorkshop("Particles"),
         },
         {
           label: "Grains…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => openStructureWorkshop("Grains"),
         },
         {
           label: "Template Match…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => openStructureWorkshop("Template"),
         },
         {
           label: "GPA Strain…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => openStructureWorkshop("GPA"),
         },
         {
           label: "CTF Estimate…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => openStructureWorkshop("CTF"),
         },
         {
           label: "Lattice Measurement…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => openStructureWorkshop("Lattice"),
         },
         {
           label: "Stitch Images…",
           disabled: store.selected.length < 2,
+          disabledReason: "Select two or more images first",
           action: () => openStructureWorkshop("Stitch"),
         },
       ],
@@ -97,16 +105,19 @@ export function buildAnalysisMenu(ctx: MenuCtx): Entry[] {
         {
           label: "Cross-section Assistant…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: openCrossSectionGuide,
         },
         {
           label: "Layer Analysis…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => store.openTool("layers"),
         },
         {
           label: "Surface Roughness",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => {
             const meta = store.activeId ? store.images[store.activeId] : null;
             store.openTool(roughnessToolFor(meta));
@@ -124,16 +135,19 @@ export function buildAnalysisMenu(ctx: MenuCtx): Entry[] {
         {
           label: "Noise Estimate",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => store.openTool("noise"),
         },
         {
           label: "Defect Analysis…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => store.openTool("defects"),
         },
         {
           label: `Batch Profile (${store.selected.length} images)`,
           disabled: store.selected.length < 2 || !lastProfileMeasure(),
+          disabledReason: "Select two or more images and draw a profile line first",
           action: () => void runBatchProfile(),
         },
       ],
@@ -153,6 +167,7 @@ export function buildAnalysisMenu(ctx: MenuCtx): Entry[] {
         {
           label: "Reconstruct Sinogram (FBP)…",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => {
             void (async () => {
               const v = await askParams("Reconstruct Sinogram (FBP)", [

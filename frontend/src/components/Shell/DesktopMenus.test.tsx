@@ -58,7 +58,11 @@ describe("DesktopMenus keyboard navigation", () => {
     await waitFor(() => expect(alpha).toHaveFocus());
     expect(recent).toHaveAttribute("aria-expanded", "true");
 
+    // the disabled entry is a real stop (aria-disabled), not skipped
     fireEvent.keyDown(alpha, { key: "ArrowDown" });
+    const unavailable = screen.getByRole("menuitem", { name: "Unavailable" });
+    expect(unavailable).toHaveFocus();
+    fireEvent.keyDown(unavailable, { key: "ArrowDown" });
     expect(screen.getByRole("menuitem", { name: "Beta" })).toHaveFocus();
     fireEvent.keyDown(screen.getByRole("menuitem", { name: "Beta" }), {
       key: "ArrowLeft",
@@ -230,10 +234,12 @@ describe("DesktopMenus keyboard navigation", () => {
     fireEvent.keyDown(open, { key: "ArrowRight" });
 
     const edit = screen.getByRole("menuitem", { name: "Edit" });
-    const preferences = await screen.findByRole("menuitem", {
-      name: "Preferences",
-    });
-    await waitFor(() => expect(preferences).toHaveFocus());
+    // Edit's first entry (Undo) is disabled but still takes focus
+    const undo = await screen.findByRole("menuitem", { name: "Undo" });
+    await waitFor(() => expect(undo).toHaveFocus());
+    fireEvent.keyDown(undo, { key: "ArrowDown" });
+    const preferences = screen.getByRole("menuitem", { name: "Preferences" });
+    expect(preferences).toHaveFocus();
     expect(edit).toHaveAttribute("aria-expanded", "true");
     fireEvent.keyDown(preferences, { key: "Escape" });
     expect(edit).toHaveFocus();

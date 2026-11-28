@@ -129,18 +129,22 @@ describe("Filmstrip keyboard selection", () => {
     expect(screen.getByRole("menu", { name: "Image actions" })).toBeVisible();
     const show = screen.getByRole("menuitem", { name: "Show in stage" });
     await waitFor(() => expect(show).toHaveFocus());
-    expect(screen.getByRole("menuitem", { name: "Compare selected" })).toBeDisabled();
-
-    expect(
-      screen.getByRole("menuitem", { name: "Compare two groups side by side" }),
-    ).toBeDisabled();
-
-    expect(screen.getByRole("menuitem", { name: "Add to group…" })).toBeDisabled();
+    // disabled entries are aria-disabled (focusable, inert), not skipped
+    const off = (name: string) => screen.getByRole("menuitem", { name });
+    expect(off("Compare selected")).toHaveAttribute("aria-disabled", "true");
+    expect(off("Compare two groups side by side")).toHaveAttribute("aria-disabled", "true");
+    expect(off("Add to group…")).toHaveAttribute("aria-disabled", "true");
 
     fireEvent.keyDown(show, { key: "ArrowDown" });
-    expect(screen.getByRole("menuitem", { name: "Group selected…" })).toHaveFocus();
+    expect(off("Compare selected")).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
-    expect(screen.getByRole("menuitem", { name: "Rename… F2" })).toHaveFocus();
+    expect(off("Group selected…")).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(off("Add to group…")).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(off("Rename… F2")).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(screen.queryByRole("menu", { name: "Image actions" })).toBeNull();
     expect(option).toHaveFocus();

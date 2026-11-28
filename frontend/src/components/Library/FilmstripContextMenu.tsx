@@ -5,7 +5,10 @@
 //
 // Extracted verbatim from Filmstrip.tsx.
 
+import { useId } from "react";
+
 import ContextMenuShell from "../overlays/ContextMenuShell";
+import { disabledProps, noteId, ReasonNote } from "../Shell/menuDisabled";
 
 /** Where the context menu was opened, and which card it's acting on. */
 export interface FilmstripCtxTarget {
@@ -46,20 +49,33 @@ export default function FilmstripContextMenu({
   onClose: () => void;
   dismiss: (restoreFocus?: boolean) => void;
 }) {
+  const scope = useId();
   const items = [
     { label: "Show in stage", run: onShow },
-    { label: "Compare selected", run: onCompare, disabled: !canCompare },
+    {
+      label: "Compare selected",
+      run: onCompare,
+      disabled: !canCompare,
+      reason: "Select two or more images first",
+    },
     { label: "Group selected…", run: onGroup },
-    { label: "Add to group…", run: onAddToGroup, disabled: !canAddToGroup },
+    {
+      label: "Add to group…",
+      run: onAddToGroup,
+      disabled: !canAddToGroup,
+      reason: "No groups yet — use Group selected… first",
+    },
     {
       label: "Remove from group",
       run: onRemoveFromGroup,
       disabled: !canRemoveFromGroup,
+      reason: "None of these images is in a group",
     },
     {
       label: "Compare two groups side by side",
       run: onCompareGroups,
       disabled: !canCompareGroups,
+      reason: "Needs two groups that each have open images",
     },
     { label: "Rename…  F2", run: onRename },
     { label: "Close", run: onClose, separator: true },
@@ -84,14 +100,20 @@ export default function FilmstripContextMenu({
               // ARIA menus manage focus themselves: every item stays out of
               // the tab sequence and exactly one is focused programmatically.
               tabIndex={-1}
-              disabled={item.disabled}
+              {...disabledProps(item.disabled, item.reason, noteId(scope, item.label))}
               onClick={() => {
+                if (item.disabled) return;
                 dismiss(true);
                 item.run();
               }}
             >
               <span>{item.label}</span>
             </button>
+            <ReasonNote
+              id={noteId(scope, item.label)}
+              disabled={item.disabled}
+              reason={item.reason}
+            />
           </div>
         );
       })}
