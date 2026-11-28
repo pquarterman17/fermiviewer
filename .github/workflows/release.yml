@@ -162,6 +162,41 @@ jobs:
           fi
           echo "sidecar healthy, SPA served"
 
+      # The health/SPA probes above would still pass if the spec dropped a
+      # data file; these assert the frozen bundle carries each one (PyInstaller
+      # 6 nests datas under _internal/, older layouts put them beside the exe).
+      - name: Smoke-test sidecar package data (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -u
+          root=dist-sidecar/fv-server
+          missing=""
+          for rel in frontend/dist/index.html fermiviewer/io/fvp-v2.schema.json; do
+            [ -n "$(find "$root" -path "*/$rel" -print -quit)" ] || missing="$missing $rel"
+          done
+          [ -n "$(find "$root" -path '*/fermiviewer/assets/fonts/*.ttf' -print -quit)" ] \
+            || missing="$missing fermiviewer/assets/fonts/*.ttf"
+          if [ -n "$missing" ]; then
+            echo "sidecar package-data smoke failed, missing:$missing"; exit 1
+          fi
+          echo "sidecar package data present"
+
+      - name: Smoke-test sidecar package data (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = "dist-sidecar/fv-server"
+          $missing = @()
+          foreach ($rel in @("frontend/dist/index.html", "fermiviewer/io/fvp-v2.schema.json")) {
+            $hit = Get-ChildItem -Path $root -Recurse -File | Where-Object { $_.FullName.Replace('\', '/') -like "*/$rel" }
+            if (-not $hit) { $missing += $rel }
+          }
+          $font = Get-ChildItem -Path $root -Recurse -File -Filter *.ttf | Where-Object { $_.FullName.Replace('\', '/') -like "*/fermiviewer/assets/fonts/*" }
+          if (-not $font) { $missing += "fermiviewer/assets/fonts/*.ttf" }
+          if ($missing.Count -gt 0) { throw "sidecar package-data smoke failed, missing: $($missing -join ', ')" }
+          Write-Host "sidecar package data present"
+
       # Source-install kit for air-gapped machines: fermiviewer wheel (SPA
       # baked in by hatch_build.py) + full dependency wheelhouse + stdlib
       # installer. Reuses the SPA built above; uv fetches each covered
@@ -273,6 +308,46 @@ jobs:
               platforms:{"windows-x86_64":{signature:$s,url:$u}}}' > latest.json
           echo "--- latest.json ---"; cat latest.json
           gh release upload "$TAG" latest.json --repo "$REPO" --clobber
+
+  # Publish a SHA256SUMS manifest covering every asset on the Release (after
+  # installers + latest.json have attached), so a download can be verified with
+  # `sha256sum -c SHA256SUMS` in the directory it was saved to. Ported from
+  # quantized. Tag releases only.
+  checksums:
+    name: checksums
+    needs: [installers, updater-manifest]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --dir assets --pattern '*'
+          cd assets
+          if [ -z "$(ls -A .)" ]; then
+            echo "::error::no assets found on $TAG -- nothing to checksum"; exit 1
+          fi
+          # `! -name SHA256SUMS` rather than rm-first: the `> SHA256SUMS`
+          # redirect creates the file before `find` runs, so deleting it
+          # beforehand would not stop it hashing itself on a re-run.
+          # %P drops find's leading ./ so plain `sha256sum -c` works; NUL
+          # delimiters survive asset names with spaces; LC_ALL=C keeps the
+          # ordering identical on any runner.
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%P\0' \
+            | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+          echo "--- SHA256SUMS ---"; cat SHA256SUMS
+          {
+            echo "### SHA256SUMS for \`$TAG\`"
+            echo
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          gh release upload "$TAG" SHA256SUMS --repo "$REPO" --clobber
 
   # Replace the auto-generated commit list on the Release with the curated
   # CHANGELOG.md section for this tag. Runs after installers so the Release

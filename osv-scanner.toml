@@ -1,0 +1,16 @@
+# Triaged-advisory register for the weekly vuln sweep
+# (.github/workflows/vuln-sweep.yml).
+#
+# Every entry is a dated, deliberate decision. A red sweep run means a NEW
+# advisory appeared that no entry covers: triage it (fix / book a plan row /
+# add an entry here with a dated rationale), never leave the sweep red.
+#
+# Entry shape (use ignoreUntil so the advisory is re-raised for triage):
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-01-31
+# reason = "YYYY-MM-DD: why it is tolerable and what clears it"
+#
+# Empty on creation: the first scheduled run (or a manual dispatch) reports
+# whatever the lockfiles currently carry; seed entries from that output.
