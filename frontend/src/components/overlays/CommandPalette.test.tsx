@@ -57,4 +57,13 @@ describe("CommandPalette accessibility", () => {
     await waitFor(() => expect(opener).toHaveFocus());
     opener.remove();
   });
+
+  it("closes on Escape even when the input is not focused", () => {
+    render(<CommandPalette actions={actions} />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+    expect(useViewer.getState().cmdk).toBe(false);
+  });
 });

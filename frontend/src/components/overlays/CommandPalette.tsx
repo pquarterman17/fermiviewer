@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useEscapeLayer } from "../../lib/escapeStack";
 import { fuzzy } from "../../lib/fuzzy";
 import { mergeCommands, useCommands, type Action } from "../../store/commands";
 import { useViewer } from "../../store/viewer";
@@ -47,6 +48,17 @@ export default function CommandPalette({ actions }: { actions: Action[] }) {
   useEffect(() => {
     setCursor(0);
   }, [query]);
+
+  // Escape closes the palette wherever focus is (the input's own handler only
+  // sees the key while the input has focus).
+  useEscapeLayer(
+    "modal",
+    () => {
+      setCmdk(false);
+      return true;
+    },
+    open,
+  );
 
   if (!open) return null;
 
