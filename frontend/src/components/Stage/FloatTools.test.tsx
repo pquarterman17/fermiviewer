@@ -1,12 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULTS, savePrefs } from "../../lib/prefs";
 
 import type { ImageMeta } from "../../lib/api";
 import { useStageInfo } from "../../store/stage";
 import { useViewer } from "../../store/viewer";
-import { FloatTools, ZoomChip } from "./FloatTools";
+import { FloatTools, TOOLS_BOTTOM_VAR, ZoomChip } from "./FloatTools";
 
 const image = {
   id: "a",
@@ -112,5 +112,47 @@ describe("FloatTools text labels", () => {
     const hand = screen.getByRole("button", { name: "Hand tool" });
     expect(hand.querySelector(".fvd-tool-label")?.textContent).toBe("Hand tool");
     expect(hand).toHaveAttribute("aria-label", "Hand tool");
+  });
+});
+
+describe("FloatTools extent", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // jsdom has no layout, so fake the two rects the publisher reads: the
+  // stage (parent) starts at y=40 and the toolbar ends at toolbarBottom.
+  function mockRects(toolbarBottom: number) {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const isTools = this.getAttribute("role") === "toolbar";
+        return { top: isTools ? 0 : 40, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0,
+          bottom: isTools ? toolbarBottom : 900, toJSON: () => ({}) } as DOMRect;
+      },
+    );
+  }
+
+  it("publishes the toolbar's bottom edge, relative to the stage, on the stage", () => {
+    mockRects(218.2);
+    render(
+      <div data-testid="stage">
+        <FloatTools />
+      </div>,
+    );
+    // 218.2 - 40, rounded up
+    expect(
+      screen.getByTestId("stage").style.getPropertyValue(TOOLS_BOTTOM_VAR),
+    ).toBe("179px");
+  });
+
+  it("clears the variable when the toolbar unmounts", () => {
+    mockRects(100);
+    const { unmount } = render(
+      <div data-testid="stage">
+        <FloatTools />
+      </div>,
+    );
+    const stage = screen.getByTestId("stage");
+    expect(stage.style.getPropertyValue(TOOLS_BOTTOM_VAR)).toBe("60px");
+    unmount();
+    expect(stage.style.getPropertyValue(TOOLS_BOTTOM_VAR)).toBe("");
   });
 });
