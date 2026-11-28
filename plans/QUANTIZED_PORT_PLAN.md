@@ -283,4 +283,4 @@ All on branch `claude/nice-heisenberg-v44guk`, 2026-11-28. Each item has a test 
 | 21 | Done | `untilState`, weak-wait ratchet, `testTimeout`, looser wall-clock asserts |
 | 22 | Dropped (G7) | |
 
-**Follow-ups:** an orphaned sidecar (`--no-auto-shutdown`) now keeps port 8000 and the next shell takes an ephemeral port; the sidecar should exit when its parent dies. With `--no-browser`, the launch URL with the token is printed to stdout.
+**Follow-ups (fixed 2026-11-28):** the sidecar now takes `--parent-pid` and exits when the shell dies, so an orphan no longer holds port 8000; the token is no longer printed to stdout (CodeQL alert). CodeQL default setup is already enabled, so no `codeql.yml` is needed.
