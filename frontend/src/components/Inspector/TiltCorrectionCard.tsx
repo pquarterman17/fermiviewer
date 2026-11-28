@@ -25,6 +25,7 @@ export default function TiltCorrectionCard({
       <div className="fvd-slider-row">
         <span className="k">Angle (°)</span>
         <NumField
+          key={activeId}
           min={-89.9}
           max={89.9}
           step={0.1}

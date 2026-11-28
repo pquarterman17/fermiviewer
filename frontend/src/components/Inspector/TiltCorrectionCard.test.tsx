@@ -28,4 +28,15 @@ describe("TiltCorrectionCard angle field", () => {
     expect(useViewer.getState().tilts.a?.angle).toBe(89.9);
     expect(angle().value).toBe("89.9");
   });
+
+  it("a draft does not leak onto another image with an equal value", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Harness id="a" />);
+    fireEvent.click(screen.getByText("Tilt correction"));
+    await user.clear(angle());
+    await user.type(angle(), "30");
+    rerender(<Harness id="b" />);
+    expect(angle().value).toBe("0");
+    expect(useViewer.getState().tilts.b).toBeUndefined();
+  });
 });
