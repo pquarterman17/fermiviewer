@@ -99,8 +99,10 @@ export default function DesktopMenus({
     else if (e.key === "ArrowLeft") switchMenu(name, -1);
     else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
       openMenu(name, true);
-    } else if (e.key === "Escape") closeMenu();
-    else return;
+    } else if (e.key === "Escape") {
+      if (open) closeMenu();
+      else leaveBar();
+    } else return;
     e.preventDefault();
     e.stopPropagation();
   };
@@ -166,6 +168,19 @@ export default function DesktopMenus({
     e.stopPropagation();
   };
 
+  // Where focus was before it entered the menubar (relatedTarget of the first
+  // focus into it), so a command or F10 can hand it back instead of leaving
+  // it parked on a menu-bar button.
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+  const leaveBar = () => {
+    setOpen(null);
+    const prev = prevFocusRef.current;
+    if (prev?.isConnected && !rootRef.current?.contains(prev)) prev.focus();
+    else (document.activeElement as HTMLElement | null)?.blur();
+  };
+  const leaveBarRef = useRef(leaveBar);
+  leaveBarRef.current = leaveBar;
+
   const run = (entry: MenuEntry) => {
     if (entry.disabled || !entry.action) return;
     // Return focus to the (persistent) menubar trigger BEFORE running the
@@ -176,6 +191,8 @@ export default function DesktopMenus({
     setOpen(null);
     trigger?.focus();
     entry.action();
+    // Unless the command moved focus itself, give it back to where it was.
+    if (trigger && document.activeElement === trigger) leaveBar();
   };
 
   // Alt+letter opens the menu that starts with the letter (repeat cycles
@@ -215,7 +232,8 @@ export default function DesktopMenus({
       if (foreignMenu) return;
       if (e.key === "F10" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
-        focusTopRef.current(topIndexRef.current);
+        if (root?.contains(document.activeElement)) leaveBarRef.current();
+        else focusTopRef.current(topIndexRef.current);
         return;
       }
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -240,7 +258,15 @@ export default function DesktopMenus({
   }, []);
 
   return (
-    <div className="fvd-desktop-menus" role="menubar" ref={rootRef}>
+    <div
+      className="fvd-desktop-menus"
+      role="menubar"
+      ref={rootRef}
+      onFocusCapture={(e) => {
+        const from = e.relatedTarget as HTMLElement | null;
+        if (!rootRef.current?.contains(from)) prevFocusRef.current = from;
+      }}
+    >
       {Object.entries(menus).map(([name, entries]) => {
         let itemIndex = 0;
         return (

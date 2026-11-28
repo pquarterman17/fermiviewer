@@ -365,4 +365,65 @@ describe("DesktopMenus Alt+letter and F10", () => {
     expect(behind).not.toHaveBeenCalled();
     off();
   });
+
+  describe("leaving the menu bar", () => {
+    it("returns focus to the previous element after a command runs", () => {
+      const run = vi.fn();
+      render(
+        <>
+          <button>Before</button>
+          <DesktopMenus menus={{ File: [{ label: "Open", action: run }] }} />
+        </>,
+      );
+      const before = screen.getByRole("button", { name: "Before" });
+      before.focus();
+      fireEvent.keyDown(window, { key: "f", altKey: true });
+      return waitFor(() => expect(screen.getByRole("menuitem", { name: "Open" })).toHaveFocus()).then(() => {
+        fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+        expect(run).toHaveBeenCalledOnce();
+        expect(before).toHaveFocus();
+      });
+    });
+
+    it("does not leave focus on the menu-bar button after a command with no previous element", () => {
+      render(<DesktopMenus menus={{ File: [{ label: "Open", action: vi.fn() }] }} />);
+      const file = screen.getByRole("menuitem", { name: "File" });
+      file.focus();
+      fireEvent.click(file);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+      expect(file).not.toHaveFocus();
+    });
+
+    it("F10 toggles out of the menu bar back to where focus was", () => {
+      render(
+        <>
+          <button>Before</button>
+          <DesktopMenus menus={menus} />
+        </>,
+      );
+      const before = screen.getByRole("button", { name: "Before" });
+      before.focus();
+      fireEvent.keyDown(window, { key: "F10" });
+      expect(screen.getByRole("menuitem", { name: "File" })).toHaveFocus();
+      fireEvent.keyDown(screen.getByRole("menuitem", { name: "File" }), { key: "F10" });
+      expect(before).toHaveFocus();
+    });
+
+    it("F10 from inside an open dropdown closes it and leaves the bar", async () => {
+      render(
+        <>
+          <button>Before</button>
+          <DesktopMenus menus={menus} />
+        </>,
+      );
+      const before = screen.getByRole("button", { name: "Before" });
+      before.focus();
+      fireEvent.keyDown(window, { key: "f", altKey: true });
+      const open = await screen.findByRole("menuitem", { name: "Open" });
+      await waitFor(() => expect(open).toHaveFocus());
+      fireEvent.keyDown(open, { key: "F10" });
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(before).toHaveFocus();
+    });
+  });
 });
