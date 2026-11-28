@@ -18,6 +18,7 @@ Four invariants, checked forward so they never need retrofitting:
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 
@@ -282,4 +283,39 @@ def test_project_version_declarations_agree() -> None:
     assert not drift, (
         f"pyproject.toml says {expected} but these disagree: {drift} — a "
         "release bump touches all nine files in ONE commit"
+    )
+
+
+# Weak-wait ratchet (ported from quantized's TEST_DETERMINISM_PLAN #6).
+# `await waitFor(() => expect(someMock).toHaveBeenCalled...)` proves the mock
+# was INVOKED, not that its resolved value reached component state, so a lost
+# race passes the wait and then fails (or silently no-ops) on the next line.
+# Wait on state instead (see frontend/src/test/untilState.ts for stores).
+# The count is frozen at today's total and may only go DOWN: lower the number
+# when sites are converted. Counted in aggregate, not per file, so parallel
+# edits to different test files never collide on a pin.
+WEAK_WAIT_PATTERN = re.compile(
+    r"waitFor\s*\(\s*\(\s*\)\s*=>\s*expect\s*\(\s*"
+    r"(?:vi\.mocked\s*\(\s*[A-Za-z_$][\w$]*\s*\)|[A-Za-z_$][\w$]*)"
+    r"\s*\)\s*\.\s*toHaveBeenCalled"
+)
+WEAK_WAIT_FROZEN_COUNT = 83
+
+
+def test_weak_wait_ratchet() -> None:
+    """No new `waitFor(() => expect(mock).toHaveBeenCalled...)` sites."""
+    tests = sorted([*FRONTEND_SRC.rglob("*.test.ts"), *FRONTEND_SRC.rglob("*.test.tsx")])
+    assert tests, "no frontend test files found; the ratchet would be vacuous"
+    per_file = {
+        path: len(WEAK_WAIT_PATTERN.findall(path.read_text(encoding="utf-8"))) for path in tests
+    }
+    total = sum(per_file.values())
+    worst = "\n  ".join(
+        f"{p.relative_to(ROOT)}: {n}"
+        for p, n in sorted(per_file.items(), key=lambda kv: -kv[1])[:5]
+        if n
+    )
+    assert total <= WEAK_WAIT_FROZEN_COUNT, (
+        f"{total} weak waits > {WEAK_WAIT_FROZEN_COUNT} frozen. Wait on resolved "
+        "state (untilState / waitFor on the value), not on the mock call.\n  " + worst
     )

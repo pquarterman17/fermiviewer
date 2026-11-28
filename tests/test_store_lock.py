@@ -262,7 +262,9 @@ def test_degrades_when_the_filesystem_cannot_lock(
     started = time.monotonic()
     with lock:
         assert lock._fd is None
-    assert time.monotonic() - started < 1.0, "spun on an unlockable filesystem"
+    # Generous bound: it only has to prove the lock did not spin forever, and
+    # a loaded CI runner must not turn scheduler jitter into a failure.
+    assert time.monotonic() - started < 10.0, "spun on an unlockable filesystem"
 
 
 def test_does_not_leak_a_descriptor_when_setup_fails(
