@@ -60,9 +60,19 @@ def test_run_desktop_passes_storage_under_config_dir(
     monkeypatch.setitem(sys.modules, "webview", fake)
     monkeypatch.setattr(server, "_frontend_dist", lambda: pathlib.Path("."))
     monkeypatch.setattr(server, "_server", None)
-    monkeypatch.setattr(server_launch, "_bind", lambda *_a: None)  # reuse-if-healthy
+    monkeypatch.setattr(server_launch, "_bind", lambda *_a: object())
     monkeypatch.setattr(server_launch, "_health_ok", lambda *_a: True)
-    monkeypatch.setattr(uvicorn, "Server", lambda *a, **k: None)
+
+    class _FakeServer:
+        should_exit = False
+
+        def __init__(self, *_a: Any, **_k: Any) -> None:
+            pass
+
+        def run(self, *, sockets: Any) -> None:
+            pass
+
+    monkeypatch.setattr(uvicorn, "Server", _FakeServer)
 
     server._run_desktop()
 

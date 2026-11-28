@@ -1,0 +1,138 @@
+# Local API token, CSP and body limits
+
+The FermiViewer server listens on loopback only. Loopback alone does not keep
+other callers out: any local process, or any other user on a shared machine,
+could call `/api/*` (for example `/api/session/open` on a file in the server
+user's home). Host and Origin checks stop browsers only. Three protections
+close the gap. They live in `src/fermiviewer/auth.py`, `web_guard.py` and
+`body_limit.py` (ported from the sibling quantized app).
+
+## 1. API token
+
+Each launch has a random token (`secrets.token_urlsafe(32)`, 256 bits). Every
+`/api` route needs it, and so does the `/api/ws` WebSocket. The only exempt
+paths are:
+
+- `/api/health`, which the launchers poll before the app is open. It reveals
+  only the app name and version.
+- The static SPA assets, which hold no secrets.
+
+A request without the token gets `401 {"detail": "missing or invalid API
+token"}`. A WebSocket without it is closed with code 1008. Every comparison
+uses `hmac.compare_digest`. There is no CORS layer, so a cross-origin
+preflight is not answered (and not exempted).
+
+### How the browser gets it
+
+The launcher opens a **launch URL** that carries the token once:
+`http://127.0.0.1:8000/?token=...`. The index sets this cookie:
+
+```
+fv_token_<port>=<token>; HttpOnly; SameSite=Strict; Path=/
+```
+
+and sends the page on to the same URL without the token, with a zero-delay
+meta refresh rather than a `303` (Chromium withholds a `SameSite=Strict`
+cookie from a redirect chain started by another site, such as the Tauri
+splash). The SPA itself needs no token handling: its `fetch` calls and its
+`/api/ws` socket are same-origin and relative, so the cookie rides along and
+page scripts cannot read it. The port is part of the cookie name because
+cookies are scoped by host, not port.
+
+The index sets the cookie **only** for a request that already presents the
+token. A request to `/` with neither the token nor the cookie gets a short
+401 page asking for the launch link, so a local process cannot fetch the
+cookie by asking for `/`.
+
+| Run mode | What opens the launch URL |
+|---|---|
+| `fv` | The browser tab fv opens. fv also prints the URL. |
+| `fv --no-browser` (headless sidecar) | Nothing. Open the printed `FermiViewer -> ...` URL yourself. |
+| `fv --desktop` | The pywebview window loads the launch URL. |
+| Tauri shell | The shell generates the token, passes it to the sidecar as `FV_API_TOKEN`, and navigates to the launch URL. It never adopts a server that is already running, because it cannot know that server's token. |
+| `fv --dev` | See below. |
+
+A second `fv` started while another FermiViewer holds port 8000 does not reuse
+it (it cannot know its token): the browser CLI floats to the next free port;
+the headless sidecar, `--desktop` and an explicit `--port` refuse readably.
+
+### `fv --dev` (Vite HMR)
+
+Vite serves the index on `:5173` and proxies `/api` (HTTP and WebSocket) to
+the backend, so the backend never serves the index. fv opens a dev-only
+bootstrap route instead:
+
+```
+http://localhost:5173/api/auth/bootstrap?token=...
+```
+
+Vite proxies it to the backend, which checks the token, sets the cookie (it
+lands on the Vite origin) and sends the browser on to `/`. The route exists
+only when `FV_DEV_VITE_PORT` is set, which only `fv --dev` does; elsewhere it
+is an ordinary 401. The token is exported as `FV_API_TOKEN` before uvicorn
+starts, so the `--reload` subprocess keeps the token the browser holds.
+
+### Scripts and other programmatic callers
+
+Set `FV_API_TOKEN` before launching the server; fv then uses that value
+instead of generating one. Give the same variable to your script:
+
+```bash
+export FV_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+fv --no-browser &
+curl -H "X-FermiViewer-Token: $FV_API_TOKEN" http://127.0.0.1:8000/api/session/launch-dir
+```
+
+A user-supplied token must be at least 32 characters from
+`A-Z a-z 0-9 . _ ~ -`; fv refuses to start with a shorter or unsafe one.
+The environment variable is readable only by processes of the same user, needs
+no file permissions, and leaves nothing on disk. (`fv --script` runs no server
+and needs no token.)
+
+In-repo callers: the FastAPI `TestClient`s in `tests/` are authenticated once,
+in `tests/conftest.py`, by sending the app's token in the header;
+`tests/test_api_auth.py` removes the header to test refusals.
+
+## 2. Content-Security-Policy
+
+Every non-API response, including the SPA index, carries this header, and
+`src-tauri/tauri.conf.json` sets the same string for the bundled splash
+(`tests/test_api_auth.py` keeps the two equal):
+
+```
+default-src 'self'; script-src 'self'; object-src 'none';
+frame-ancestors 'none'; base-uri 'self';
+style-src 'self'; style-src-attr 'unsafe-inline';
+img-src 'self' data: blob:; font-src 'self' data:
+```
+
+- `script-src 'self'` and `style-src 'self'`: no inline `<script>`/`<style>`
+  blocks. `index.html`'s fatal-error trap lives in `public/fatal-trap.js`, and
+  the splash's script and styles in `public/loading.js` / `loading.css`.
+- `style-src-attr 'unsafe-inline'`: React `style` props and overlay
+  positioning use inline style attributes.
+- `img-src blob:`: the export dialog previews a fetched PNG as an object URL.
+  `data:` covers the stage cursor (an inline SVG).
+- `font-src`: JetBrains Mono is served from `/fonts/`; `data:` is slack.
+- `connect-src` falls back to `'self'`, which covers `fetch` and the
+  same-origin `ws:` of `/api/ws`.
+
+API responses carry no CSP, so an exported PDF opened in a tab keeps the
+browser's viewer. The live app inside the Tauri window comes from the server,
+so the server's header governs it.
+
+## 3. Request body limits
+
+`BodyLimitMiddleware` enforces caps while the body streams in, not after
+Starlette has buffered or spooled it:
+
+| Content-Type | Cap | Why |
+|---|---|---|
+| `multipart/form-data` | 16 GiB per request | `/api/session/upload` carries every file the picker chose in one request, and 4D-STEM raw acquisitions run to several GiB. The cap refuses a runaway body, not real instrument data. |
+| anything else (JSON) | 256 MiB | Far above any JSON the SPA sends; refuses a body that would exhaust memory when buffered. |
+
+A declared `Content-Length` over the cap is refused before any body byte is
+read; a chunked body is counted and refused once it passes the cap. Both
+return `413 {"detail": "request body too large (limit N bytes)"}` with
+`Connection: close`. Unauthenticated requests are refused first, by the token
+check, so their size never matters.
