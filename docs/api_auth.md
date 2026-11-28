@@ -57,7 +57,7 @@ them (`docs/api-reference.md` is generated from `fermiviewer.api`).
 | `fv` | The browser tab fv opens, via a private temp file (below). fv does not print the token. |
 | `fv --no-browser` (headless sidecar) | Nothing. Use `--print-url`, or open `http://127.0.0.1:<port>/?token=$FV_API_TOKEN` yourself when you set the variable. |
 | `fv --desktop` | The pywebview window loads the launch URL. |
-| Tauri shell | The shell generates the token, passes it to the sidecar as `FV_API_TOKEN`, and navigates to the launch URL. It never adopts a server that is already running, because it cannot know that server's token. |
+| Tauri shell | The shell generates the token, passes it to the sidecar as `FV_API_TOKEN`, and navigates to the launch URL. It never adopts a server that is already running, because it cannot know that server's token. Before navigating it also checks (`try_wait()`) that its own sidecar is still alive: a healthy answer from a port whose child has exited comes from another process, so the shell shows an error instead of sending it the token. |
 | `fv --dev` | See below. |
 
 #### Opening the browser without leaking the token
