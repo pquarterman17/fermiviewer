@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 
+import { useEscapeLayer } from "../../lib/escapeStack";
 import Icon from "../icons/Icon";
 import { disabledProps, noteId, ReasonNote } from "./menuDisabled";
 
@@ -40,6 +41,18 @@ export default function DesktopMenus({
   }, [open]);
 
   useEffect(() => setOpenSub(null), [open]);
+
+  // The element-local Escape handlers only run while focus is inside the
+  // dropdown. With it open and focus elsewhere, Escape must still close it
+  // before anything behind (tool, selection) is touched.
+  useEscapeLayer(
+    "overlay",
+    () => {
+      setOpen(null);
+      return true;
+    },
+    open !== null,
+  );
 
   const focusTop = (index: number) => {
     const nextIndex = (index + names.length) % names.length;

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { registerEscape } from "../../lib/escapeStack";
 import DesktopMenus, { type MenuEntry } from "./DesktopMenus";
 
 const action = vi.fn();
@@ -346,5 +347,22 @@ describe("DesktopMenus Alt+letter and F10", () => {
     window.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(false);
     expect(screen.queryByRole("menu", { name: "File" })).toBeNull();
+  });
+
+  it("Escape with a dropdown open but focus elsewhere closes it and nothing behind", () => {
+    const behind = vi.fn(() => true);
+    const off = registerEscape("tool", behind);
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "File" }), { key: "ArrowDown" });
+    expect(screen.getByRole("menu", { name: "File" })).toBeVisible();
+    (document.activeElement as HTMLElement).blur();
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(behind).not.toHaveBeenCalled();
+    off();
   });
 });
