@@ -21,8 +21,10 @@
 .fvd-prefs-body {
   display: flex;
   gap: var(--pad-lg);
-  min-height: 320px;
-  max-height: 64vh;
+  /* Fixed, not min/max: the sections differ in length, so a content-sized
+     body made the dialog resize (and re-centre) on every tab switch. The
+     pane scrolls instead. */
+  height: min(440px, 64vh);
 }
 
 .fvd-prefs-nav {
