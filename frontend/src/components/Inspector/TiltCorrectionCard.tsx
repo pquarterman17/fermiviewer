@@ -30,10 +30,11 @@ export default function TiltCorrectionCard({
           step={0.1}
           width={64}
           value={tilt?.angle ?? 0}
-          // out-of-range input is clamped, as it always was
-          onCommit={(typed) =>
+          // out-of-range input is clamped; the field then shows the clamp
+          normalize={(typed) => Math.max(-89.9, Math.min(89.9, typed))}
+          onCommit={(angle) =>
             setTilt(activeId, {
-              angle: Math.max(-89.9, Math.min(89.9, typed)),
+              angle,
               axis: tilt?.axis ?? "Y",
               geometry: tilt?.geometry ?? "cross-section",
               seedAngle: tilt?.seedAngle,
