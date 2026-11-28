@@ -32,10 +32,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
+from starlette.requests import HTTPConnection
 
 from fermiviewer import __version__
 from fermiviewer.netprobe import (
@@ -44,6 +44,7 @@ from fermiviewer.netprobe import (
     _find_free_port,
     _port_listening,
 )
+from fermiviewer.security import dev_origins_from_env, origin_allowed
 
 if TYPE_CHECKING:
     import socket
@@ -63,7 +64,7 @@ ALLOWED_HOSTS: set[str] = {"127.0.0.1", "localhost", "::1"}
 def _host_allowed(host_header: str | None) -> bool:
     """Host header (port/IPv6-brackets stripped) names our own hostname.
 
-    Unlike `_origin_allowed`, this also catches DNS rebinding: a browser
+    Unlike the Origin check, this also catches DNS rebinding: a browser
     tricked into resolving evil.example to 127.0.0.1 sends NO Origin
     header (same-origin, from its view) but still `Host: evil.example`.
     """
@@ -77,24 +78,16 @@ def _host_allowed(host_header: str | None) -> bool:
     return v.lower() in ALLOWED_HOSTS
 
 
-def _origin_allowed(origin: str) -> bool:
-    """CSRF guard: True for this app's own origins (served SPA, Vite dev
-    server, pywebview, Tauri). Only ever sees requests carrying an Origin
-    header — same-origin/curl/desktop-shell calls send none and rely on
-    `_host_allowed` instead, which is what actually covers DNS rebinding.
-    """
-    # exact Tauri origins only — `endswith` would also pass a crafted
-    # `evil.tauri.localhost` from another local app
-    if origin.startswith("tauri://") or origin in {
-        "https://tauri.localhost",
-        "http://tauri.localhost",
-    }:
-        return True
-    try:
-        host = urlparse(origin).hostname
-    except ValueError:
-        return False
-    return host in {"127.0.0.1", "localhost", "::1"}
+def _origin_ok(conn: HTTPConnection, origin: str) -> bool:
+    """Own-origin CSRF rule (`security.origin_allowed`); the Vite dev origin
+    is admitted only when `fv --dev` exported its port."""
+    return origin_allowed(
+        origin,
+        host_header=conn.headers.get("host"),
+        scheme=conn.url.scheme,
+        extra_origins=dev_origins_from_env(),
+    )
+
 
 # lifecycle state (single-process desktop deployment)
 _auto_shutdown = False
@@ -172,7 +165,7 @@ def create_app() -> FastAPI:
     async def _security_guard(request: Request, call_next):
         """Host check (all paths, defeats DNS rebinding) then Origin
         check (/api/* only, the CSRF guard) — see `_host_allowed` /
-        `_origin_allowed` for exactly what each one does and doesn't
+        `security.origin_allowed` for exactly what each one does and doesn't
         cover."""
         if not _host_allowed(request.headers.get("host")):
             return JSONResponse(
@@ -180,7 +173,7 @@ def create_app() -> FastAPI:
             )
         if request.url.path.startswith("/api"):
             origin = request.headers.get("origin")
-            if origin and not _origin_allowed(origin):
+            if origin and not _origin_ok(request, origin):
                 return JSONResponse(
                     {"detail": "cross-origin API request blocked"}, status_code=403
                 )
@@ -259,7 +252,7 @@ async def _lifecycle_ws(ws: WebSocket) -> None:
         await ws.close(code=1008)  # policy violation
         return
     origin = ws.headers.get("origin")
-    if origin and not _origin_allowed(origin):
+    if origin and not _origin_ok(ws, origin):
         await ws.close(code=1008)  # policy violation
         return
     await ws.accept()

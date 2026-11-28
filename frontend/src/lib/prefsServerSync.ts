@@ -1,0 +1,167 @@
+// Server half of the preferences (ported from quantized #1024). The browser's
+// localStorage is origin-scoped, so a new port (the busy-8000 fallback), a
+// second shell or a fresh pywebview profile starts with empty prefs. The
+// server keeps a copy in the user config dir; this module syncs the
+// `fv_prefs` slot with it. LAZY: main.tsx imports it after boot.
+//
+// 1. Hydrate. GET /api/prefs. When the server holds the slot, the SERVER wins:
+//    it is sanitized, written to localStorage and applied live. A write made
+//    while the request was in flight is the user's newer choice and is pushed
+//    instead.
+// 2. Migrate. When the server holds nothing but this browser has prefs, upload
+//    them once, so nobody loses settings when this ships.
+// 3. Offline. A failed GET (no backend, the test runner) leaves localStorage
+//    as the source; nothing is sent.
+// 4. Write-through. Later writes are PUT, debounced; `pagehide` flushes with
+//    `keepalive`.
+
+import { sanitizePrefs } from "./prefs";
+import { onPrefsWritten } from "./prefsEvents";
+import { useViewer } from "../store/viewer";
+
+export const PREFS_ENDPOINT = "/api/prefs";
+export const PREFS_PUT_DEBOUNCE_MS = 600;
+const SLOT = "fv_prefs";
+
+export type HydrateOutcome = "server" | "migrated" | "empty" | "offline";
+
+interface SyncState {
+  hydrated: boolean;
+  online: boolean;
+  applying: boolean;
+  dirty: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  stop: () => void;
+}
+
+let state: SyncState | null = null;
+
+function localSlot(): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(SLOT);
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function put(keepalive = false): Promise<boolean> {
+  const slot = localSlot();
+  if (!slot) return true;
+  try {
+    const res = await fetch(PREFS_ENDPOINT, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slots: { [SLOT]: slot } }),
+      keepalive,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function flush(keepalive = false): Promise<boolean> {
+  const s = state;
+  if (!s) return Promise.resolve(true);
+  if (s.timer !== null) clearTimeout(s.timer);
+  s.timer = null;
+  if (!s.dirty || !s.online) return Promise.resolve(true);
+  s.dirty = false;
+  return put(keepalive);
+}
+
+/** Push any pending write now (tests; `pagehide`). */
+export const flushPrefsNow = (): Promise<boolean> => flush();
+
+/** Write the server's copy into localStorage and the open session, without
+ *  echoing it back to the server. */
+function applyServerSlot(value: Record<string, unknown>): void {
+  const s = state!;
+  s.applying = true;
+  try {
+    const clean = sanitizePrefs(value);
+    localStorage.setItem(SLOT, JSON.stringify(clean));
+    const st = useViewer.getState();
+    st.setTheme(clean.theme);
+    st.setAccent(clean.accent);
+    st.setDensity(clean.density);
+    st.setToolsLayout(clean.toolsLayout);
+    st.setProfileWidth(clean.profileWidth);
+    st.setProfileReduce(clean.profileReduce);
+    st.setColorbarSide(clean.colorbarSide);
+    st.setScaleBarVisible(clean.scaleBarVisible);
+    st.setOverlay({
+      color: clean.overlayColor,
+      size: clean.overlaySize,
+      lineWidth: clean.overlayLineWidth,
+      endSymbol: clean.overlayEndSymbol,
+    });
+  } finally {
+    s.applying = false;
+  }
+}
+
+/** Start the sync once per page. Resolves with how the prefs were sourced. */
+export async function startPrefsServerSync(): Promise<HydrateOutcome> {
+  if (state) state.stop();
+  const s: SyncState = {
+    hydrated: false,
+    online: false,
+    applying: false,
+    dirty: false,
+    timer: null,
+    stop: () => {},
+  };
+  state = s;
+  let changedBeforeHydrate = false;
+  const unsub = onPrefsWritten(() => {
+    if (s.applying) return;
+    if (!s.hydrated) {
+      changedBeforeHydrate = true;
+      return;
+    }
+    s.dirty = true;
+    if (s.timer !== null) clearTimeout(s.timer);
+    s.timer = setTimeout(() => void flush(), PREFS_PUT_DEBOUNCE_MS);
+  });
+  const onHide = () => void flush(true);
+  window.addEventListener("pagehide", onHide);
+  s.stop = () => {
+    unsub();
+    window.removeEventListener("pagehide", onHide);
+    if (s.timer !== null) clearTimeout(s.timer);
+    if (state === s) state = null;
+  };
+
+  let held: Record<string, unknown> | null = null;
+  try {
+    const res = await fetch(PREFS_ENDPOINT);
+    if (!res.ok) throw new Error(String(res.status));
+    const body = (await res.json()) as { slots?: unknown };
+    if (!body.slots || typeof body.slots !== "object") throw new Error("bad shape");
+    const v = (body.slots as Record<string, unknown>)[SLOT];
+    held = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    s.hydrated = true; // offline: localStorage stays the source; writes stay local
+    return "offline";
+  }
+  if (state !== s) return "offline"; // superseded by a newer start
+  s.online = true;
+
+  if (held && !changedBeforeHydrate) {
+    applyServerSlot(held);
+    s.hydrated = true;
+    return "server";
+  }
+  s.hydrated = true;
+  if (!localSlot()) return "empty";
+  await put();
+  return held ? "server" : "migrated";
+}
+
+/** Tests: stop listening and forget the page's sync. */
+export function stopPrefsServerSync(): void {
+  state?.stop();
+}

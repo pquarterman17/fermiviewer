@@ -4,6 +4,7 @@
 // loadPrefs() backfills from the older single-purpose keys (fv_theme,
 // fv_tools_layout, fv_overlay) so existing users keep their settings.
 
+import { notifyPrefsWritten } from "./prefsEvents";
 import { COLORMAP_NAMES } from "./colormaps";
 import { SCALE_BAR_FONT_MAX, SCALE_BAR_FONT_MIN } from "./scaleBarFont";
 
@@ -238,4 +239,5 @@ export function sanitizePrefs(raw: Partial<Prefs>): Prefs {
 
 export function savePrefs(p: Prefs): void {
   localStorage.setItem(KEY, JSON.stringify(p));
+  notifyPrefsWritten();
 }

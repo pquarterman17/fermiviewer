@@ -113,7 +113,7 @@ def test_ws_rejects_cross_origin() -> None:
 def test_ws_allows_localhost_origin() -> None:
     client = TestClient(create_app())
     with client.websocket_connect(
-        "/api/ws", headers={"origin": "http://127.0.0.1:8000"}
+        "/api/ws", headers={"origin": "http://127.0.0.1:8000", "host": "127.0.0.1:8000"}
     ) as ws:
         ws.close()
 

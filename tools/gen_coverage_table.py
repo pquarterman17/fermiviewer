@@ -1056,6 +1056,8 @@ INFRASTRUCTURE: tuple[tuple[str, str], ...] = (
     ("GET", "/api/fourd/{fourd_id}/meta"),
     ("POST", "/api/fourd/{fourd_id}/reshape"),
     ("GET", "/api/health"),
+    ("GET", "/api/prefs"),
+    ("PUT", "/api/prefs"),
     ("WS", "/api/ws"),
     ("DELETE", "/api/image/{img_id}"),
     ("GET", "/api/image/{img_id}/data16"),

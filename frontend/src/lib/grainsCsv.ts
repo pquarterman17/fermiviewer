@@ -9,6 +9,7 @@
 
 import type { GrainResult } from "./api";
 import { renderUrl } from "./api";
+import { csvBlob } from "./csvCell";
 
 // ── numeric formatter (matches profileCsv.ts convention) ─────────────
 
@@ -134,7 +135,7 @@ export function csvBaseName(name: string | undefined): string {
 
 /** Trigger a browser download of CSV text. */
 export function downloadCsv(filename: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const url = URL.createObjectURL(csvBlob(text));
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;

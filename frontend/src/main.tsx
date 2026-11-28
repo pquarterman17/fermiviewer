@@ -14,6 +14,13 @@ import "./theme-web.css";
 
 connectLifecycle();
 
+// Server copy of the preferences (survives a port change / new shell profile).
+// Lazy and after boot: offline or failing is silent, localStorage stays source.
+void import("./lib/prefsServerSync").then(
+  (m) => m.startPrefsServerSync(),
+  () => undefined,
+);
+
 // dev-only: expose the stores for E2E driving / debugging (stripped from prod)
 if (import.meta.env.DEV) {
   const w = window as unknown as {

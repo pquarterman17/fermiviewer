@@ -21,6 +21,7 @@ import {
   type AtomsResult,
   type PpaStrain,
 } from "../../lib/api";
+import { csvBlob } from "../../lib/csvCell";
 import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { useViewer } from "../../store/viewer";
 
@@ -268,7 +269,7 @@ export default function AtomColumnPanel({ id }: { id: string }) {
       res.positions, res.amplitude, res.sublattice,
       strain ?? undefined,
     );
-    const blob = new Blob([csv], { type: "text/csv" });
+    const blob = csvBlob(csv);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

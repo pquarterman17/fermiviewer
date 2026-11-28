@@ -16,7 +16,8 @@
         "minWidth": 960,
         "minHeight": 600,
         "url": "loading.html",
-        "backgroundColor": "#16141d"
+        "backgroundColor": "#16141d",
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -44,7 +45,8 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "./nsis-hooks.nsh"
       }
     }
   }
