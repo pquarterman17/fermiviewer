@@ -15,6 +15,7 @@ import {
 } from "../lib/api";
 import type { TiltSettings } from "../lib/geometry";
 import { loadPrefs } from "../lib/prefs";
+import { notifyPrefsWritten } from "../lib/prefsEvents";
 import {
   pruneGroups,
   resizePanes,
@@ -83,6 +84,7 @@ export function writePref(key: string, value: unknown): void {
       unknown
     >;
     localStorage.setItem("fv_prefs", JSON.stringify({ ...p, [key]: value }));
+    notifyPrefsWritten();
   } catch {
     /* ignore quota / serialization errors — non-persistence is non-fatal */
   }
