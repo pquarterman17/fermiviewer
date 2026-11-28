@@ -50,7 +50,7 @@ from fermiviewer.security import (  # noqa: F401 — ALLOWED_HOSTS re-exported f
     dev_origins_from_env,
     host_allowed,
 )
-from fermiviewer.web_guard import authorized, origin_ok, security_guard
+from fermiviewer.web_guard import SpaFiles, authorized, origin_ok, security_guard
 
 if TYPE_CHECKING:
     import socket
@@ -229,9 +229,7 @@ def create_app(
     # /api/* keeps working; html=True gives index.html fallback
     dist = _frontend_dist()
     if dist is not None:
-        from fastapi.staticfiles import StaticFiles
-
-        app.mount("/", StaticFiles(directory=dist, html=True), name="spa")
+        app.mount("/", SpaFiles(directory=dist, html=True), name="spa")
 
     return app
 

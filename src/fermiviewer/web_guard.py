@@ -29,6 +29,9 @@ from contextlib import aclosing
 
 from starlette.requests import ClientDisconnect, HTTPConnection, Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
+from starlette.staticfiles import StaticFiles
+from starlette.types import Receive, Scope, Send
+from starlette.websockets import WebSocket
 
 from fermiviewer.auth import (
     DEV_BOOTSTRAP_PATH,
@@ -41,7 +44,14 @@ from fermiviewer.auth import (
 )
 from fermiviewer.security import host_allowed, host_port, origin_allowed
 
-__all__ = ["CSP", "DEV_BOOTSTRAP_PATH", "authorized", "origin_ok", "security_guard"]
+__all__ = [
+    "CSP",
+    "DEV_BOOTSTRAP_PATH",
+    "SpaFiles",
+    "authorized",
+    "origin_ok",
+    "security_guard",
+]
 
 # The baseline policy plus only what a full Chromium e2e run reported as a
 # securitypolicyviolation without it (docs/api_auth.md):
@@ -231,3 +241,16 @@ async def security_guard(request: Request, call_next: CallNext) -> Response:
     response = await (_index(request, call_next) if is_index else call_next(request))
     response.headers["Content-Security-Policy"] = CSP
     return response
+
+
+class SpaFiles(StaticFiles):
+    """The SPA mount. ``StaticFiles`` asserts ``scope["type"] == "http"``, so a
+    WebSocket upgrade to any path ``/api/ws`` does not claim (``/api/ws/``, a
+    typo) fell through to it as a 500 and a traceback. Refuse those cleanly:
+    nothing but ``/api/ws`` speaks WebSocket here."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            await WebSocket(scope, receive, send).close(code=1008)
+            return
+        await super().__call__(scope, receive, send)

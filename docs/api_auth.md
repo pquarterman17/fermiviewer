@@ -19,8 +19,10 @@ paths are:
 
 A request without the token gets `401 {"detail": "missing or invalid API
 token"}`. A WebSocket without it is closed with code 1008. Every comparison
-uses `hmac.compare_digest`. There is no CORS layer, so a cross-origin
-preflight is not answered (and not exempted).
+uses `hmac.compare_digest`. A WebSocket to any
+other path (`/api/ws/`, a typo) is closed with 1008 by the SPA mount
+(`web_guard.SpaFiles`) instead of crashing `StaticFiles`. There is no CORS
+layer, so a cross-origin preflight is not answered (and not exempted).
 
 ### How the browser gets it
 

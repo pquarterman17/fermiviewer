@@ -143,6 +143,15 @@ def test_ws_accepted_with_cookie(app: FastAPI) -> None:
         assert app_mod._clients == before + 1
 
 
+@pytest.mark.parametrize("path", ["/api/ws/", "/api/ws2", "/nope", "/"])
+def test_ws_to_unknown_path_closes_cleanly(app: FastAPI, path: str) -> None:
+    """Not a StaticFiles assertion / 500: the upgrade is simply refused."""
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with _anon(app).websocket_connect(path):
+            pass
+    assert exc.value.code in (1008, 1000)
+
+
 # ── SPA index: the cookie bootstrap ──────────────────────────────────
 
 
