@@ -4,7 +4,7 @@ Bring fixes from sibling app [quantized](https://github.com/pquarterman17/quanti
 
 The plan has two workstreams: **GUI** (items 1–13) and **Platform** (items 14–22: server, desktop shell, exports, CI). It also books owner-gated behaviours and records which quantized changes do not apply here.
 
-**Status:** Active
+**Status:** Implemented (pending PR review)
 **Parent:** MAIN_PLAN.md
 **Created:** 2026-11-28
 **Updated:** 2026-11-28 (second pass) — every booked item re-read against FermiViewer `main` at `e94c5f5` and quantized `main` at `a1b85ad6`, including the quantized source for each fix. Changes from the first booking:
@@ -82,6 +82,9 @@ Class names differ (`qz-`/`qzk-` there, `fvd-` here), and quantized's stores (`u
 - **Already equivalent here:** atomic project and store writes, Host/Origin DNS-rebinding guard, shell port fallback, sidecar kill on close, updater, Dependabot, tag/version guard, object-URL cleanup, wheel listeners, corrupt-JSON `localStorage` reads, dialog focus return from menus.
 
 ### Owner gates
+
+**Decided 2026-11-28:** G1 opt-in pref (off) · G2 opt-in labels (off) · G3 yes · G4 yes (ladder) · G5 trim PRs, full matrix nightly · G6 yes (token, CSP, body cap) · G7 no (item 22 dropped).
+
 
 - **G1 (item 12): tools stay armed?** Every capture tool here turns off after one use. In quantized, Zoom stays armed and an opt-in preference keeps any tool armed. Keep one-shot, or add an opt-in preference, off by default?
 - **G2 (item 13): toolbar text labels?** An opt-in preference in quantized, off by default. Wanted for `FloatTools`?
@@ -252,4 +255,32 @@ Class names differ (`qz-`/`qzk-` there, `fvd-` here), and quantized's stores (`u
 
 ## Completed
 
-(none yet)
+All on branch `claude/nice-heisenberg-v44guk`, 2026-11-28. Each item has a test that failed before the fix unless noted.
+
+| Item | Result | Notes |
+|---|---|---|
+| 1 | Done | `useCommitDraft`; NumField, SpectrumZoomBar, ScaleBar, Tilt, profile width, EELS E0/β. First-paint Enter gap did not reproduce (kept as guard). Local-draft fields left alone are listed in the PR. |
+| 2 | Done | Backdrop asks on an edited dialog; Esc cancels without asking |
+| 3 | Done | Clamp, pointercancel, eight edge handles, focus return |
+| 4 | Done | `aria-disabled` focusable entries, `disabledReason` |
+| 5 | Done | `defaultPrevented`, Alt/Shift guards, Ctrl+Y, tool-window exemption |
+| 6 | Done | `lazyRegion` with per-retry `lazy()` |
+| 7 | Done | Shared context-menu shell for the three menus |
+| 8 | Done | Latest-wins + active-image guard |
+| 9 | Done | `trySetItem` everywhere listed; `fv_views` pruned at startup |
+| 10 | Done | Status live region, tool-window role/labels, keyboard Inspector grip |
+| 11 | Done (G4) | `escapeStack`; one Esc, one layer |
+| 12 | Done (G1) | `keepToolArmed` pref, off by default |
+| 13 | Done (G2) | `showToolbarLabels` pref, off by default |
+| G3 | Done | Alt+letter and F10 (tests written with the code, not first) |
+| 14 | Done | Own-origin check |
+| 15 | Done | Formula neutralizing + BOM, shared writers, ratchet |
+| 16 | Done | pywebview `private_mode=False`; backend prefs store with migration. Not run on a desktop |
+| 17 | Done | `dragDropEnabled: false`, NSIS hooks. Not run on Windows |
+| 18 | Done | SHA256SUMS, sidecar smoke, OSV sweep. CodeQL not added (repo settings unchecked) |
+| 19 | Done (G5) | Concurrency, caches, xdist, trimmed PR matrix + nightly, eslint |
+| 20 | Done (G6) | Token, body cap, CSP. Rust shell unbuilt here (no GTK); `--dev` bootstrap not browser-tested |
+| 21 | Done | `untilState`, weak-wait ratchet, `testTimeout`, looser wall-clock asserts |
+| 22 | Dropped (G7) | |
+
+**Follow-ups:** an orphaned sidecar (`--no-auto-shutdown`) now keeps port 8000 and the next shell takes an ephemeral port; the sidecar should exit when its parent dies. With `--no-browser`, the launch URL with the token is printed to stdout.
