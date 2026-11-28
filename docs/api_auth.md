@@ -85,6 +85,25 @@ A second `fv` started while another FermiViewer holds port 8000 does not reuse
 it (it cannot know its token): the browser CLI floats to the next free port;
 the headless sidecar, `--desktop` and an explicit `--port` refuse readably.
 
+### What the token does and does not stop
+
+Cookies are scoped by host, not port. The browser sends the `fv_token_<port>`
+cookie to **every** `localhost` / `127.0.0.1` port the user visits, not only
+to FermiViewer's. (`SameSite=Strict` does not help: all localhost ports are
+the same *site*.) So any other local web server the user browses to, such as
+a dev server on :3000, receives that cookie in its request headers and can
+read it server-side. The per-port cookie *name* only stops two FermiViewers
+from overwriting each other's cookie; it is not isolation.
+
+The token therefore stops **other processes** (a script, another user on a
+shared machine) from calling the API. It does not stop **other local web
+servers the user browses to** from learning it. `HttpOnly` keeps page scripts
+from reading it, and a cross-origin page cannot use it (Origin guard, no CORS),
+but a hostile local server can read the cookie it was sent and replay it from
+a process. Do not browse untrusted localhost services in the same browser
+profile while FermiViewer is open. No code change addresses this; it is a
+property of cookies on loopback.
+
 ### `fv --dev` (Vite HMR)
 
 Vite serves the index on `:5173` and proxies `/api` (HTTP and WebSocket) to
