@@ -87,7 +87,7 @@ export function csvLeaks(src: string): string[] {
 }
 
 const isProd = (p: string): boolean =>
-  !/\.test\.(ts|tsx)$/.test(p) && !p.endsWith("/lib/csvCell.ts");
+  !/\.test\.(ts|tsx)$/.test(p) && !p.endsWith("/lib/csvCell.ts") && !p.endsWith("/lib/downloadName.ts");
 
 describe("CSV download ratchet", () => {
   it("no module bypasses csvBlob", () => {

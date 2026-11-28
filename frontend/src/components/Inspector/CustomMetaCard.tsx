@@ -14,14 +14,10 @@ import {
 } from "../../lib/api";
 import { useViewer } from "../../store/viewer";
 import Card from "./Card";
+import { saveBlobAs } from "../../lib/downloadName";
 
 function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, blob);
 }
 
 /** Compact "how this works" disclosure — the mechanism (filename auto-fill,

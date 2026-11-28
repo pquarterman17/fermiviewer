@@ -10,6 +10,7 @@
 import type { GrainResult } from "./api";
 import { renderUrl } from "./api";
 import { csvBlob, csvCommentText, csvTextCell } from "./csvCell";
+import { saveBlobAs } from "./downloadName";
 
 // ── numeric formatter (matches profileCsv.ts convention) ─────────────
 
@@ -118,12 +119,7 @@ export function downloadGrainsOverlayPng(
           onError?.("canvas toBlob returned null");
           return;
         }
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        a.click();
-        URL.revokeObjectURL(url);
+        saveBlobAs(filename, blob);
       });
     })
     .catch((e: Error) => onError?.(e.message));
@@ -137,10 +133,5 @@ export function csvBaseName(name: string | undefined): string {
 
 /** Trigger a browser download of CSV text. */
 export function downloadCsv(filename: string, text: string): void {
-  const url = URL.createObjectURL(csvBlob(text));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, csvBlob(text));
 }

@@ -11,6 +11,7 @@ import type uPlot from "uplot";
 import { svgToPngBlob } from "../../lib/charts/chartRaster";
 import { chartToSvg, specFromUplot } from "../../lib/charts/chartSvg";
 import { useViewer } from "../../store/viewer";
+import { saveBlobAs } from "../../lib/downloadName";
 
 /** Swap a filename's extension, or append one if there wasn't a recognised
  *  image extension to swap (defensive — every caller today passes a
@@ -165,12 +166,7 @@ const PlotContextSurface = forwardRef<
       const canvas = plotCanvas();
       if (!canvas) throw new Error("plot canvas is unavailable");
       const blob = await canvasBlob(canvas);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filename;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      saveBlobAs(filename, blob);
       report(`${label}: saved ${filename}`);
     } catch (error) {
       report(`${label}: ${error instanceof Error ? error.message : "save failed"}`);
@@ -182,12 +178,7 @@ const PlotContextSurface = forwardRef<
   // from the live uPlot instance's PUBLIC state via lib/charts/chartSvg.ts,
   // so every chart wrapped in this surface gets it with no per-chart wiring.
   const downloadBlob = (blob: Blob, name: string) => {
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = name;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    saveBlobAs(name, blob);
   };
 
   const exportSvg = () => {

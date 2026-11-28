@@ -7,6 +7,7 @@
 
 import type { EelsQuantResult } from "./api";
 import { csvBlob, csvCommentText, csvTextCell } from "./csvCell";
+import { saveBlobAs } from "./downloadName";
 
 // ── numeric formatter ─────────────────────────────────────────────────
 
@@ -62,10 +63,5 @@ export function csvBaseName(name: string | undefined): string {
 
 /** Trigger a browser download of CSV text. */
 export function downloadCsv(filename: string, text: string): void {
-  const url = URL.createObjectURL(csvBlob(text));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, csvBlob(text));
 }

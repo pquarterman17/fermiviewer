@@ -8,6 +8,7 @@
 import type { BoxProfileResult, ProfileResult } from "./api";
 import { calibratedSpacing, type PixelSpacing } from "./geometry";
 import { csvBlob, csvCommentText, csvTextCell } from "./csvCell";
+import { saveBlobAs } from "./downloadName";
 
 /** Compact numeric formatting: trims float noise, blanks non-finite. */
 function num(v: number): string {
@@ -228,10 +229,5 @@ export function csvBaseName(name: string | undefined): string {
 
 /** Trigger a browser download of CSV text (same pattern as exportActive). */
 export function downloadCsv(filename: string, text: string): void {
-  const url = URL.createObjectURL(csvBlob(text));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, csvBlob(text));
 }

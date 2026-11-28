@@ -6,6 +6,7 @@
 // the commented `#`-header convention used by the original eelsQuantCsv.
 
 import { csvBlob, csvCommentText, csvTextCell } from "./csvCell";
+import { saveBlobAs } from "./downloadName";
 
 export type Cell = string | number | null | undefined;
 
@@ -100,12 +101,7 @@ export function downloadText(
 }
 
 function downloadBlob(filename: string, blob: Blob): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, blob);
 }
 
 export const downloadCsv = (filename: string, text: string): void =>

@@ -12,6 +12,7 @@ import { askParams } from "../../../store/params";
 import { undoLabel, useViewer } from "../../../store/viewer";
 import type { Entry, MenuCtx } from "./menuTypes";
 import { num } from "./menuTypes";
+import { safeDownloadName } from "../../../lib/downloadName";
 
 function recentPaths(): string[] {
   try {
@@ -309,7 +310,7 @@ export function buildFileMenu(ctx: MenuCtx): Entry[] {
               const url = URL.createObjectURL(blob);
               const a = document.createElement("a");
               a.href = url;
-              a.download = filename;
+              a.download = safeDownloadName(filename);
               a.click();
               URL.revokeObjectURL(url);
               store.setStatus(`exported ${filename}`);
