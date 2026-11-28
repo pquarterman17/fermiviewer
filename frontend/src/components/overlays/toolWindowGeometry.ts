@@ -115,3 +115,32 @@ export function clampSize(
     ? size
     : { width, height };
 }
+
+/** Height of the app's menu bar (`.fvd-app` first grid row); the fallback
+ *  when the real bar cannot be measured. */
+export const MENUBAR_HEIGHT = 34;
+/** Height of a window's title bar, the part a user grabs. */
+export const TITLE_BAR_HEIGHT = 34;
+/** Width of the title bar that must stay on screen. */
+export const GRAB_WIDTH = 160;
+
+/** A window origin held where its title bar stays fully reachable: not under
+ *  the menu bar (`topInset`), and not so far right/down that less than
+ *  GRAB_WIDTH of the title bar (or none of its height) is inside the viewport. */
+export function clampToolWindowPos(
+  pos: { x: number; y: number },
+  width: number,
+  viewport: Viewport,
+  topInset: number = MENUBAR_HEIGHT,
+): { x: number; y: number } {
+  if (!(viewport.width > 0 && viewport.height > 0)) return pos;
+  const maxX = Math.max(0, viewport.width - Math.min(width, GRAB_WIDTH));
+  const maxY = Math.max(
+    topInset,
+    viewport.height - TITLE_BAR_HEIGHT - EDGE_GAP,
+  );
+  return {
+    x: Math.min(Math.max(0, pos.x), maxX),
+    y: Math.min(Math.max(topInset, pos.y), maxY),
+  };
+}
