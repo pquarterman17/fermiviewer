@@ -57,6 +57,7 @@ import SpectrumPlot from "../spectrum/SpectrumPlot";
 import EdsSpectrumZoomBar from "../spectrum/SpectrumZoomBar";
 import type { Rect1 } from "./RegionPicker";
 import { useEdsDerivedMap } from "./useEdsDerivedMap";
+import { csvBlob } from "../../lib/csvCell";
 import { useEdsEnergyWindow } from "./useEdsEnergyWindow";
 import { useEdsElementMap } from "./useEdsElementMap";
 import { useEdsPinnedRegions } from "./useEdsPinnedRegions";
@@ -68,7 +69,7 @@ const MIN_ZOOM_CHANNELS = 6; // narrowest view the wheel / buttons may reach
 // ── helpers ───────────────────────────────────────────────────────────
 
 function downloadCsv(content: string, filename: string) {
-  const blob = new Blob([content], { type: "text/csv" });
+  const blob = csvBlob(content);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

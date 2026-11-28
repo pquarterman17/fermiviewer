@@ -426,3 +426,27 @@ def test_route_dict_rows_accepted(client: TestClient) -> None:
     lines = r.content.decode("utf-8").splitlines()
     assert lines[1] == "Fe,62.5"
     assert lines[2] == "O,37.5"
+
+
+# ── CSV formula injection (quantized csv_safe port) ───────────────────
+
+
+def test_csv_neutralizes_formula_cells_headers_and_units() -> None:
+    data = table_to_csv_bytes(
+        ["=1+1", "@sum", "ok"],
+        [["=HYPERLINK(\"http://x\",\"y\")", "+cmd", -2.5], ["-evil", "plain", 3]],
+        units=["=u", "µm", "-"],
+    ).decode("utf-8")
+    rows = list(csv.reader(io.StringIO(data)))
+    assert rows[0] == ["'=1+1", "'@sum", "ok"]
+    assert rows[1] == ["'=u", "µm", "'-"]
+    assert rows[2] == ['\'=HYPERLINK("http://x","y")', "'+cmd", "-2.5"]
+    assert rows[3] == ["'-evil", "plain", "3"]
+
+
+def test_csv_leaves_negative_numbers_and_numeric_text_alone() -> None:
+    data = table_to_csv_bytes(["-1.5", "a"], [[-3, "+2"], [-0.25, "1e-3"]]).decode()
+    rows = list(csv.reader(io.StringIO(data)))
+    assert rows[0] == ["-1.5", "a"]
+    assert rows[1] == ["-3", "+2"]
+    assert rows[2] == ["-0.25", "1e-3"]

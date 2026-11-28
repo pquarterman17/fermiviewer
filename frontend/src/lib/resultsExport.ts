@@ -5,6 +5,8 @@
 // analysis, params, timestamp) for methods-section reproducibility; CSV keeps
 // the commented `#`-header convention used by the original eelsQuantCsv.
 
+import { csvBlob, csvTextCell } from "./csvCell";
+
 export type Cell = string | number | null | undefined;
 
 export interface ResultMeta {
@@ -29,7 +31,7 @@ function fmt(v: Cell): string {
 
 /** Quote a CSV field if it contains a comma, quote, or newline. */
 function csvField(s: string): string {
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return csvTextCell(s);
 }
 
 function provenanceLines(meta: ResultMeta | undefined): string[] {
@@ -92,7 +94,11 @@ export function downloadText(
   text: string,
   mime: string,
 ): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  downloadBlob(filename, new Blob([text], { type: mime }));
+}
+
+function downloadBlob(filename: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
@@ -101,6 +107,6 @@ export function downloadText(
 }
 
 export const downloadCsv = (filename: string, text: string): void =>
-  downloadText(filename, text, "text/csv");
+  downloadBlob(filename, csvBlob(text));
 export const downloadJson = (filename: string, text: string): void =>
   downloadText(filename, text, "application/json");

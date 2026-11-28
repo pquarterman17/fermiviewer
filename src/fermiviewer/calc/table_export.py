@@ -37,6 +37,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from fermiviewer.csv_safe import neutralize_formula
+
 __all__ = [
     "Cell",
     "ExportTable",
@@ -118,9 +120,9 @@ class ExportTable:
     def to_csv_bytes(self) -> bytes:
         buf = io.StringIO()
         writer = csv.writer(buf, lineterminator="\n")
-        writer.writerow(self.columns)
+        writer.writerow([neutralize_formula(c) for c in self.columns])
         if self.units is not None:
-            writer.writerow(self.units)
+            writer.writerow([neutralize_formula(u) for u in self.units])
         for row in self.rows:
             writer.writerow([_fmt_csv_cell(cell) for cell in row])
         return buf.getvalue().encode("utf-8")
@@ -153,7 +155,7 @@ def _fmt_csv_cell(value: Cell) -> str:
         if not math.isfinite(f):
             return ""
         return _format_number(f)
-    return str(value)
+    return neutralize_formula(str(value))
 
 
 def _format_number(f: float) -> str:
