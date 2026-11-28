@@ -5,6 +5,8 @@
 // Extracted verbatim from MeasureOverlay.tsx. It renders a fragment of the
 // same two sibling divs in the same order, so the overlay's DOM is unchanged.
 
+import { useId } from "react";
+
 import type { Size } from "../../lib/geometry";
 import { linearUnitToNm, type DisplayUnit } from "../../lib/lengthUnits";
 import { loadPrefs } from "../../lib/prefs";
@@ -16,6 +18,8 @@ import {
   type Measure,
   type View,
 } from "../../store/viewer";
+import ContextMenuShell from "../overlays/ContextMenuShell";
+import { disabledProps, noteId, ReasonNote } from "../Shell/menuDisabled";
 import { findHoleHost } from "./pointerDecisions";
 
 /** The Units group's fixed option list — value `undefined` is "Image
@@ -79,6 +83,8 @@ export default function MeasureCtxMenu({
   img,
   onClose,
 }: Props) {
+  const scope = useId();
+  const unitsNote = noteId(scope, "units");
   const setMeasureStyle = useViewer((s) => s.setMeasureStyle);
   const setMeasureFontSize = useViewer((s) => s.setMeasureFontSize);
   const setMeasureDisplayUnit = useViewer((s) => s.setMeasureDisplayUnit);
@@ -142,12 +148,14 @@ export default function MeasureCtxMenu({
     target.pts.length > 3;
 
   return (
-    <>
-      <div
-        className="fvd-ctx-menu fvd-glass"
-        style={{ left: at.x, top: at.y }}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
+    <ContextMenuShell
+      x={at.x}
+      y={at.y}
+      ariaLabel="Annotation"
+      className="fvd-ctx-menu fvd-glass"
+      onClose={onClose}
+      backdrop
+    >
         <div className="fvd-ctx-swatches">
           {[
             "#ffffff",
@@ -158,8 +166,10 @@ export default function MeasureCtxMenu({
             "#f43f5e",
           ].map((c) => (
             <button
+              role="menuitem"
               key={c}
               className="fvd-swatch"
+              aria-label={`Color ${c}`}
               style={{ background: c }}
               title="Set annotation color"
               onClick={() => {
@@ -178,9 +188,11 @@ export default function MeasureCtxMenu({
                   defaultEndSymbol) === sym;
               return (
                 <button
+                  role="menuitem"
                   key={sym}
                   className={`fvd-ctx-sym${active ? " active" : ""}`}
                   title={sym}
+                  aria-label={`End symbol: ${sym}`}
                   onClick={() => {
                     setMeasureStyle(imageId, at.mid, { endSymbol: sym });
                     onClose();
@@ -202,6 +214,7 @@ export default function MeasureCtxMenu({
         </div>
         <div className="fvd-ctx-sep" />
         <button
+          role="menuitem"
           className="fvd-ctx-item"
           title="Set this annotation's label font size"
           onClick={() => {
@@ -226,6 +239,7 @@ export default function MeasureCtxMenu({
         </button>
         <div className="fvd-ctx-sep" />
         <button
+          role="menuitem"
           className="fvd-ctx-item"
           title="Edit the annotation's caption text"
           onClick={() => {
@@ -240,6 +254,7 @@ export default function MeasureCtxMenu({
           Edit caption…
         </button>
         <button
+          role="menuitem"
           className="fvd-ctx-item"
           title="Snap the caption back to its default position"
           onClick={() => {
@@ -262,9 +277,10 @@ export default function MeasureCtxMenu({
               const active = (target?.displayUnit ?? undefined) === opt.value;
               return (
                 <button
+                  role="menuitem"
                   key={opt.label}
                   className="fvd-ctx-item"
-                  disabled={!!unitsDisabledReason}
+                  {...disabledProps(!!unitsDisabledReason, unitsDisabledReason ?? undefined, unitsNote)}
                   title={
                     unitsDisabledReason ??
                     (opt.value === undefined
@@ -272,6 +288,7 @@ export default function MeasureCtxMenu({
                       : `Display this measure's label in ${opt.label}`)
                   }
                   onClick={() => {
+                    if (unitsDisabledReason) return;
                     setMeasureDisplayUnit(imageId, at.mid, opt.value);
                     onClose();
                   }}
@@ -282,23 +299,31 @@ export default function MeasureCtxMenu({
               );
             })}
             <button
+              role="menuitem"
               className="fvd-ctx-item"
-              disabled={!!unitsDisabledReason}
+              {...disabledProps(!!unitsDisabledReason, unitsDisabledReason ?? undefined, unitsNote)}
               title={
                 unitsDisabledReason ??
                 "Apply this measure's unit choice to every measure on this image"
               }
               onClick={() => {
+                if (unitsDisabledReason) return;
                 setAllMeasureDisplayUnits(imageId, target?.displayUnit);
                 onClose();
               }}
             >
               Apply to all measures on this image
             </button>
+            <ReasonNote
+              id={unitsNote}
+              disabled={!!unitsDisabledReason}
+              reason={unitsDisabledReason ?? undefined}
+            />
           </>
         )}
         {holeHostId && (
           <button
+            role="menuitem"
             className="fvd-ctx-item"
             title="Subtract this ring from the smallest region that fully contains it"
             onClick={() => {
@@ -315,6 +340,7 @@ export default function MeasureCtxMenu({
             <div className="fvd-ctx-label">Holes</div>
             {holes.map((_, i) => (
               <button
+                role="menuitem"
                 key={i}
                 className="fvd-ctx-item"
                 title="Restore this hole as its own region"
@@ -330,6 +356,7 @@ export default function MeasureCtxMenu({
         )}
         {canSimplify && (
           <button
+            role="menuitem"
             className="fvd-ctx-item"
             title="Reduce this outline's vertex count — uses the lasso simplify preference at the current zoom; zoom in first for a gentler pass"
             onClick={() => {
@@ -370,6 +397,7 @@ export default function MeasureCtxMenu({
         )}
         {canDeleteVertex && (
           <button
+            role="menuitem"
             className="fvd-ctx-item"
             title="Remove this vertex from the outline"
             onClick={() => {
@@ -390,6 +418,7 @@ export default function MeasureCtxMenu({
           </button>
         )}
         <button
+          role="menuitem"
           className="fvd-ctx-item danger"
           title="Delete this annotation"
           onClick={() => {
@@ -399,15 +428,6 @@ export default function MeasureCtxMenu({
         >
           Delete
         </button>
-      </div>
-      <div
-        className="fvd-ctx-backdrop"
-        onPointerDown={() => onClose()}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onClose();
-        }}
-      />
-    </>
+    </ContextMenuShell>
   );
 }

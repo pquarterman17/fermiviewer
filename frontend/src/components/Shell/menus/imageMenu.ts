@@ -38,31 +38,37 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Rotate 90° CW",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => applyGeometry("rotate90"),
     },
     {
       label: "Rotate 90° CCW",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => applyGeometry("rotate270"),
     },
     {
       label: "Rotate 180°",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => applyGeometry("rotate180"),
     },
     {
       label: "Flip Horizontal",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => applyGeometry("fliph"),
     },
     {
       label: "Flip Vertical",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => applyGeometry("flipv"),
     },
     {
       label: "Crop to ROI",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => cropToRoi(),
     },
     {
@@ -71,6 +77,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
       // one, so it reads as "not applicable here" rather than failing.
       label: "Strip Vendor Databar",
       disabled: databarRows(activeMeta) == null,
+      disabledReason: "The active image has no vendor databar",
       action: () => stripDatabar(),
     },
     ] },
@@ -78,11 +85,13 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Correct Scan-Line Jitter…",
       disabled: activeMeta?.kind !== "image",
+      disabledReason: "Open a 2-D image first",
       action: () => void correctLineJitter(),
     },
     {
       label: `Correct Frame Drift (${store.selected.length} selected)…`,
       disabled: store.selected.length < 2,
+      disabledReason: "Select two or more images first",
       action: () => void correctFrameDrift(store.selected),
     },
     ] },
@@ -90,6 +99,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Image Math…",
       disabled: !store.activeId || store.order.length < 2,
+      disabledReason: "Open two or more images first",
       action: () => {
         void (async () => {
           const a = store.activeId;
@@ -134,6 +144,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
       disabled:
         !store.activeId ||
         store.images[store.activeId ?? ""]?.kind !== "spectrum_image",
+      disabledReason: "Open a spectrum-image stack first",
       action: () => {
         const id = store.activeId;
         if (!id) return;
@@ -152,6 +163,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: `Align Stack (${store.selected.length} selected)`,
       disabled: store.selected.length < 2,
+      disabledReason: "Select two or more images first",
       action: () => {
         analyzeAlignStack(store.selected)
           .then((r) => {
@@ -169,6 +181,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Maximum Intensity Projection",
       disabled: store.selected.length < 2,
+      disabledReason: "Select two or more images first",
       action: () => {
         analyzeMip(store.selected)
           .then((r) => {
@@ -181,6 +194,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: `Montage (${store.selected.length} selected)…`,
       disabled: store.selected.length < 1,
+      disabledReason: "Select an image first",
       action: () => {
         void (async () => {
           const n = store.selected.length;
@@ -215,6 +229,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: `Batch Crop to ROI (${store.selected.length})`,
       disabled: !store.activeId || store.selected.length < 2,
+      disabledReason: "Select two or more images first",
       action: () => void runBatchCrop(),
     },
     ] },
@@ -222,11 +237,13 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "FFT",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => derived("FFT", (id) => imageFft(id).then((m) => [m])),
     },
     {
       label: "Virtual Dark Field…",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => {
         void (async () => {
           const meta = store.activeId
@@ -258,11 +275,13 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Batch Recipe…",
       disabled: store.order.length === 0,
+      disabledReason: "Open an image first",
       action: () => store.setBatchOpen(true),
     },
     {
       label: "Batch Apply (single op)…",
       disabled: store.order.length === 0,
+      disabledReason: "Open an image first",
       action: () => void runBatch(),
     },
     {
@@ -292,6 +311,11 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Replay Macro",
       disabled: !store.activeId || loadMacro().length === 0 || macroRec,
+      disabledReason: macroRec
+        ? "Stop recording first"
+        : !store.activeId
+          ? "Open an image first"
+          : "No macro has been recorded yet",
       action: () => {
         const id = store.activeId;
         if (!id) return;
@@ -306,6 +330,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Calibrate Pixel Size…",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => {
         void (async () => {
           const v = await askParams("Calibrate Pixel Size", [
@@ -360,6 +385,7 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Auto-detect Scale Bar…",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => {
         void (async () => {
           const id = store.activeId;
@@ -413,11 +439,13 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
         !(store.measures[store.activeId ?? ""] ?? []).some(
           (m) => m.kind === "distance",
         ),
+      disabledReason: "Draw a distance line on the image first",
       action: () => calibrateFromMeasurement(),
     },
     {
       label: "Edit Metadata…",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => store.setMetaOpen(true),
     },
     ] },
@@ -425,11 +453,13 @@ export function buildImageMenu(ctx: MenuCtx): Entry[] {
     {
       label: "Radial Profile",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => radialDock(false),
     },
     {
       label: "Azimuthal Integration",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: () => radialDock(true),
     },
     ] },

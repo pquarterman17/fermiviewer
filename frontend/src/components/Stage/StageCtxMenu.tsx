@@ -9,6 +9,7 @@
 import { copyActive } from "../../lib/export";
 import { niceScaleLength } from "../../lib/geometry";
 import { useViewer, type Measure } from "../../store/viewer";
+import ContextMenuShell from "../overlays/ContextMenuShell";
 
 export interface CtxTarget {
   kind: "scalebar" | "measure" | "empty";
@@ -51,24 +52,19 @@ export function ScaleBarCtxMenu({ x, y, onClose }: ScaleBarCtxProps) {
       : [];
 
   return (
-    <>
-      <div
-        className="fvd-ctx-backdrop"
-        onPointerDown={onClose}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onClose();
-        }}
-      />
-      <div
-        className="fvd-ctx-menu fvd-glass"
-        style={{ left: x, top: y }}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
+    <ContextMenuShell
+      x={x}
+      y={y}
+      ariaLabel="Scale bar"
+      className="fvd-ctx-menu fvd-glass"
+      onClose={onClose}
+      backdrop
+    >
         {canCopy && (
           <>
             <button
               className="fvd-ctx-item"
+              role="menuitem"
               title="Copy the image to the clipboard (includes on-screen annotations — see Preferences)"
               onClick={() => {
                 onClose();
@@ -84,6 +80,7 @@ export function ScaleBarCtxMenu({ x, y, onClose }: ScaleBarCtxProps) {
         )}
         <button
           className="fvd-ctx-item"
+          role="menuitem"
           title="Toggle the scale-bar overlay on this image"
           onClick={() => {
             toggleScaleBar();
@@ -98,6 +95,7 @@ export function ScaleBarCtxMenu({ x, y, onClose }: ScaleBarCtxProps) {
             <span className="fvd-ctx-label">Length</span>
             <button
               className="fvd-ctx-item"
+              role="menuitem"
               title="Auto-size the scale bar to a round physical length"
               onClick={() => {
                 setScaleBar(activeId, { lengthPhys: null });
@@ -110,6 +108,7 @@ export function ScaleBarCtxMenu({ x, y, onClose }: ScaleBarCtxProps) {
               <button
                 key={p}
                 className="fvd-ctx-item"
+                role="menuitem"
                 title="Set the scale bar to this fixed length"
                 onClick={() => {
                   setScaleBar(activeId, { lengthPhys: p });
@@ -128,6 +127,7 @@ export function ScaleBarCtxMenu({ x, y, onClose }: ScaleBarCtxProps) {
             <div className="fvd-ctx-sep" />
             <button
               className="fvd-ctx-item"
+              role="menuitem"
               title="Move the scale bar back to its default corner"
               onClick={() => {
                 setScaleBar(activeId, {
@@ -144,8 +144,7 @@ export function ScaleBarCtxMenu({ x, y, onClose }: ScaleBarCtxProps) {
             </button>
           </>
         )}
-      </div>
-    </>
+    </ContextMenuShell>
   );
 }
 

@@ -186,7 +186,7 @@ describe("MeasureCtxMenu — Units group", () => {
     const { container, getByText } = renderOverlay(IMG, null, "px");
     fireEvent.contextMenu(container.querySelector("line")!);
     const auto = getByText("Auto") as HTMLButtonElement;
-    expect(auto.disabled).toBe(true);
+    expect(auto).toHaveAttribute("aria-disabled", "true");
     expect(auto.title.toLowerCase()).toContain("uncalibrated");
   });
 
@@ -194,7 +194,7 @@ describe("MeasureCtxMenu — Units group", () => {
     const { container, getByText } = renderOverlay(IMG, 1, "1/nm");
     fireEvent.contextMenu(container.querySelector("line")!);
     const auto = getByText("Auto") as HTMLButtonElement;
-    expect(auto.disabled).toBe(true);
+    expect(auto).toHaveAttribute("aria-disabled", "true");
     expect(auto.title).toContain("1/nm");
   });
 

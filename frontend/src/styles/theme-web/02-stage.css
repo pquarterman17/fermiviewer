@@ -343,19 +343,25 @@ details.fvd-card:not([open]) > summary {
   cursor: default;
 }
 
-.fvd-ctx-item:hover {
+.fvd-ctx-item:not([aria-disabled="true"]):hover {
   background: var(--surface-3);
 }
 
-.fvd-ctx-item.danger:hover {
+.fvd-ctx-item.danger:not([aria-disabled="true"]):hover {
   background: color-mix(in srgb, var(--danger) 20%, transparent);
   color: var(--danger);
 }
 
-.fvd-ctx-item:disabled {
+.fvd-ctx-item:disabled,
+.fvd-ctx-item[aria-disabled="true"] {
   color: var(--text-faint);
   background: color-mix(in oklab, var(--surface-2) 72%, var(--surface-1));
   cursor: not-allowed;
+}
+
+/* A focusable disabled row must still take pointer events so its title
+   (the reason) shows on hover. */
+.fvd-ctx-item:disabled {
   pointer-events: none;
 }
 

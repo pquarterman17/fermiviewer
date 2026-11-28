@@ -18,11 +18,12 @@ import type { Entry, MenuCtx } from "./menuTypes";
 export function buildViewMenu(ctx: MenuCtx): Entry[] {
   const { store, onFit, onActualSize } = ctx;
   return [
-    { label: "Fit", shortcut: "F", disabled: !store.activeId, action: onFit },
+    { label: "Fit", shortcut: "F", disabled: !store.activeId, disabledReason: "Open an image first", action: onFit },
     {
       label: "Actual Size",
       shortcut: "1",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: onActualSize,
     },
     {
@@ -32,17 +33,20 @@ export function buildViewMenu(ctx: MenuCtx): Entry[] {
     {
       label: store.scaleBarVisible ? "Hide Scale Bar" : "Show Scale Bar",
       disabled: !store.activeId,
+      disabledReason: "Open an image first",
       action: store.toggleScaleBar,
     },
     {
       label: "Image Gallery",
       shortcut: "V",
       disabled: store.order.length === 0,
+      disabledReason: "Open an image first",
       action: () => store.setGalleryOpen(true),
     },
     {
       label: "Side-by-side Compare",
       disabled: store.order.length === 0,
+      disabledReason: "Open an image first",
       action: store.startSideBySide,
     },
     {
@@ -51,17 +55,20 @@ export function buildViewMenu(ctx: MenuCtx): Entry[] {
         {
           label: `Group Selected (${store.selected.length})…`,
           disabled: store.selected.length === 0,
+          disabledReason: "Select an image first",
           action: () => void groupImages(store.selected),
         },
         {
           label: `Add Selected to Group (${store.selected.length})…`,
           disabled: store.selected.length === 0 || store.imageGroups.length === 0,
+          disabledReason: "Select images and create a group first",
           action: () => void addImagesToGroup(store.selected),
         },
         {
           label: `Remove Selected from Groups (${store.selected.length})`,
           disabled:
             groupsContaining(store.imageGroups, store.selected).length === 0,
+          disabledReason: "None of the selected images is in a group",
           action: () => removeImagesFromGroups(store.selected),
         },
         {
@@ -69,17 +76,20 @@ export function buildViewMenu(ctx: MenuCtx): Entry[] {
           disabled:
             sideBySidePair(store.imageGroups, store.images, store.selected)
               .length < 2,
+          disabledReason: "Needs two groups that each have open images",
           action: compareGroupsSideBySide,
         },
         { kind: "sep" },
         {
           label: "Delete Group…",
           disabled: store.imageGroups.length === 0,
+          disabledReason: "Create an image group first",
           action: () => void deleteGroupPicked(),
         },
         {
           label: "Delete All Groups…",
           disabled: store.imageGroups.length === 0,
+          disabledReason: "Create an image group first",
           action: deleteAllGroups,
         },
       ],
@@ -137,6 +147,7 @@ export function buildWindowMenu(ctx: MenuCtx): Entry[] {
         {
           label: afmHeight ? "AFM Surface Analysis" : "Surface Roughness",
           disabled: !store.activeId,
+          disabledReason: "Open an image first",
           action: () => store.openTool(afmHeight ? "afmsurface" : "roughness"),
         },
         {
