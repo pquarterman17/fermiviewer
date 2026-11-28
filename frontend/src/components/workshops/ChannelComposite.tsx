@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { fetchData16, type Raster16 } from "../../lib/api";
 import { compositeChannels } from "../../lib/composite";
+import { saveBlobAs } from "../../lib/downloadName";
 
 export interface Channel {
   id: string; // library image id
@@ -88,15 +89,13 @@ export default function ChannelComposite({
   const savePng = () => {
     canvasRef.current?.toBlob((blob) => {
       if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `composite_${channels
-        .filter((c) => c.visible)
-        .map((c) => c.el)
-        .join("")}.png`;
-      a.click();
-      URL.revokeObjectURL(url);
+      saveBlobAs(
+        `composite_${channels
+          .filter((c) => c.visible)
+          .map((c) => c.el)
+          .join("")}.png`,
+        blob,
+      );
     });
   };
 

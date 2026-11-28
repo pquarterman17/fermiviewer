@@ -15,6 +15,7 @@ import type {
   EdsZetaQuant,
   EdsZetaResult,
 } from "./api";
+import { csvCommentText, csvTextCell } from "./csvCell";
 
 function num(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return "";
@@ -45,7 +46,7 @@ export function edsModelFitToCsv(
   const zeta = isZetaQuant(quant) ? quant : null;
   const lines: string[] = [
     "# fermiviewer EDS model-fit export",
-    `# image: ${ctx.imageName}`,
+    `# image: ${csvCommentText(ctx.imageName)}`,
     `# method: ${zeta ? "zeta-factor" : "cliff-lorimer"}`,
     `# reduced_chi2: ${num(r.reduced_chi2)}`,
   ];
@@ -67,8 +68,8 @@ export function edsModelFitToCsv(
     const i = qi(el.symbol);
     lines.push(
       [
-        el.symbol,
-        el.line,
+        csvTextCell(el.symbol),
+        csvTextCell(el.line),
         num(el.energy_kev),
         num(el.net_area),
         num(el.net_area_error),
@@ -84,7 +85,7 @@ export function edsModelFitToCsv(
     lines.push("# artifact,kind,energy_kev,status,area,area_error");
     for (const a of r.artifacts) {
       lines.push(
-        `# ${a.label},${a.kind},${num(a.energy_kev)},${a.status},${num(a.area)},${num(a.area_error)}`,
+        `# ${csvCommentText(a.label)},${csvCommentText(a.kind)},${num(a.energy_kev)},${csvCommentText(a.status)},${num(a.area)},${num(a.area_error)}`,
       );
     }
   }

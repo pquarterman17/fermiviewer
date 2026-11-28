@@ -22,6 +22,8 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "fermiviewer"
 FRONTEND_SRC = ROOT / "frontend" / "src"
@@ -291,15 +293,25 @@ def test_project_version_declarations_agree() -> None:
 # was INVOKED, not that its resolved value reached component state, so a lost
 # race passes the wait and then fails (or silently no-ops) on the next line.
 # Wait on state instead (see frontend/src/test/untilState.ts for stores).
-# The count is frozen at today's total and may only go DOWN: lower the number
+# The count is frozen at today's total (89: the pattern now also sees block
+# bodies, member mocks and vi.mocked(a.b); it was 83 before it was widened)
+# and may only go DOWN: lower the number
 # when sites are converted. Counted in aggregate, not per file, so parallel
 # edits to different test files never collide on a pin.
+_JS_IDENT = r"[A-Za-z_$][\w$]*"
+# `a`, `a.b`, `a?.b.c`: the thing being asserted on may be a member mock.
+_JS_CHAIN = _JS_IDENT + r"(?:\s*(?:\?\.|\.)\s*" + _JS_IDENT + r")*"
+# Matches the expression body `waitFor(() => expect(m).toHaveBeenCalled())`,
+# the block body `waitFor(() => { expect(m).toHaveBeenCalled(); })` (with
+# earlier statements before the mock assertion), `async () =>`, member mocks
+# `expect(obj.fn)` and `vi.mocked(a.b)`. `toBeCalled*` is the old alias.
 WEAK_WAIT_PATTERN = re.compile(
-    r"waitFor\s*\(\s*\(\s*\)\s*=>\s*expect\s*\(\s*"
-    r"(?:vi\.mocked\s*\(\s*[A-Za-z_$][\w$]*\s*\)|[A-Za-z_$][\w$]*)"
-    r"\s*\)\s*\.\s*toHaveBeenCalled"
+    r"waitFor\s*\(\s*(?:async\s*)?\(\s*\)\s*=>\s*(?:\{[^}]{0,400}?)?"
+    r"expect\s*\(\s*"
+    rf"(?:vi\.mocked\s*\(\s*{_JS_CHAIN}\s*\)|{_JS_CHAIN})"
+    r"\s*\)\s*\.\s*(?:toHaveBeenCalled|toBeCalled)"
 )
-WEAK_WAIT_FROZEN_COUNT = 83
+WEAK_WAIT_FROZEN_COUNT = 89
 
 
 def test_weak_wait_ratchet() -> None:
@@ -319,3 +331,32 @@ def test_weak_wait_ratchet() -> None:
         f"{total} weak waits > {WEAK_WAIT_FROZEN_COUNT} frozen. Wait on resolved "
         "state (untilState / waitFor on the value), not on the mock call.\n  " + worst
     )
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        "await waitFor(() => expect(m).toHaveBeenCalled());",
+        "await waitFor(() => expect(m).toHaveBeenCalledWith(1));",
+        "await waitFor(() => { expect(m).toHaveBeenCalled(); });",
+        "await waitFor(() => {\n  expect(m).toHaveBeenCalledTimes(2);\n});",
+        "await waitFor(async () => { expect(obj.fn).toHaveBeenCalled(); });",
+        "await waitFor(() => expect(a?.b.c).toHaveBeenCalled());",
+        "await waitFor(() => expect(vi.mocked(api.run)).toHaveBeenCalled());",
+        "await waitFor(() => { x = 1; expect(m).toHaveBeenCalled(); });",
+    ],
+)
+def test_weak_wait_pattern_sees_the_evasions(snippet: str) -> None:
+    assert WEAK_WAIT_PATTERN.search(snippet)
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        "await waitFor(() => expect(screen.getByText('x')).toBeInTheDocument());",
+        "await waitFor(() => { expect(store.value).toBe(1); });",
+        "await waitFor(() => { expect(a).toBe(1); });\nexpect(m).toHaveBeenCalled();",
+    ],
+)
+def test_weak_wait_pattern_ignores_state_waits(snippet: str) -> None:
+    assert not WEAK_WAIT_PATTERN.search(snippet)

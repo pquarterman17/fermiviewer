@@ -63,19 +63,14 @@ import { useEdsElementMap } from "./useEdsElementMap";
 import { useEdsPinnedRegions } from "./useEdsPinnedRegions";
 import { useEdsSpectrumSource } from "./useEdsSpectrumSource";
 import { useEdsStatusReporter } from "./useEdsStatusReporter";
+import { saveBlobAs } from "../../lib/downloadName";
 
 const MIN_ZOOM_CHANNELS = 6; // narrowest view the wheel / buttons may reach
 
 // ── helpers ───────────────────────────────────────────────────────────
 
 function downloadCsv(content: string, filename: string) {
-  const blob = csvBlob(content);
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, csvBlob(content));
 }
 
 /** Full energy extent and channel width of a spectrum, for the zoom limits. */

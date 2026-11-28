@@ -17,6 +17,7 @@ import { buildElementLut, elementColor } from "./elementColors";
 import { renderFigure, type FigureSource } from "./figure";
 import { legendDetail, type LegendValue } from "./mapLegend";
 import { tileLabel, type MapTile } from "./mapTile";
+import { saveBlobAs } from "../downloadName";
 
 /** Longest fraction of a tile the bar may span. A bar past this reads as a
  *  measurement of the field of view rather than a reference length. */
@@ -143,11 +144,6 @@ export async function exportElementalFigure(
     canvas.toBlob(resolve, "image/png"),
   );
   if (!blob) return false;
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, blob);
   return true;
 }

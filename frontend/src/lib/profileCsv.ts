@@ -7,7 +7,8 @@
 
 import type { BoxProfileResult, ProfileResult } from "./api";
 import { calibratedSpacing, type PixelSpacing } from "./geometry";
-import { csvBlob } from "./csvCell";
+import { csvBlob, csvCommentText, csvTextCell } from "./csvCell";
+import { saveBlobAs } from "./downloadName";
 
 /** Compact numeric formatting: trims float noise, blanks non-finite. */
 function num(v: number): string {
@@ -18,6 +19,11 @@ function num(v: number): string {
 
 function cell(v: number | null): string {
   return v == null || !Number.isFinite(v) ? "" : num(v);
+}
+
+/** A header row: every cell is text, so it goes through csvTextCell. */
+function csvRow(cells: string[]): string {
+  return cells.map(csvTextCell).join(",");
 }
 
 /** `[row, column]` extents when the image is anisotropic, else null — the
@@ -98,12 +104,12 @@ export interface ProfileCsvContext {
  *  the table carries both a pixel position and the calibrated position. */
 export function profileToCsv(p: ProfileResult, ctx: ProfileCsvContext): string {
   const cal = ctx.pixelSize != null && Number.isFinite(ctx.pixelSize);
-  const u = ctx.pixelUnit;
+  const u = csvCommentText(ctx.pixelUnit);
   const iLabel = p.reduce === "sum" ? "intensity_sum" : "intensity";
   const lines: string[] = [
     "# fermiviewer profile export",
-    `# image: ${ctx.imageName}`,
-    `# kind: ${ctx.kind}${ctx.width && ctx.width > 1 ? " (box-integrated)" : ""}`,
+    `# image: ${csvCommentText(ctx.imageName)}`,
+    `# kind: ${csvCommentText(ctx.kind)}${ctx.width && ctx.width > 1 ? " (box-integrated)" : ""}`,
     `# reduce: ${p.reduce}`,
   ];
   if (ctx.width && ctx.width > 1) {
@@ -121,7 +127,7 @@ export function profileToCsv(p: ProfileResult, ctx: ProfileCsvContext): string {
   );
   const aniso = cal ? anisotropic(ctx.pixelSpacing) : null;
   if (aniso) lines.push(spacingHeader(aniso, u));
-  lines.push(`# length: ${num(p.length)} ${p.unit}`);
+  lines.push(`# length: ${num(p.length)} ${csvCommentText(p.unit)}`);
 
   if (cal) {
     const ps = ctx.pixelSize as number;
@@ -131,13 +137,13 @@ export function profileToCsv(p: ProfileResult, ctx: ProfileCsvContext): string {
     if (aniso && !pxPos) {
       // no usable geometry: a per-segment mapping is impossible and a
       // column-scale quotient would be wrong, so the px column is dropped
-      lines.push(`position_${u},${iLabel}`);
+      lines.push(csvRow([`position_${u}`, iLabel]));
       for (let i = 0; i < p.dist.length; i++) {
         lines.push(`${num(p.dist[i])},${cell(p.intensity[i])}`);
       }
       return lines.join("\n") + "\n";
     }
-    lines.push(`position_px,position_${u},${iLabel}`);
+    lines.push(csvRow(["position_px", `position_${u}`, iLabel]));
     for (let i = 0; i < p.dist.length; i++) {
       const px = pxPos ? pxPos[i] : p.dist[i] / ps;
       lines.push(`${num(px)},${num(p.dist[i])},${cell(p.intensity[i])}`);
@@ -167,13 +173,13 @@ export interface BoxCsvContext {
  *  when the axes differ in length the shorter one is blank-padded. */
 export function boxProfileToCsv(b: BoxProfileResult, ctx: BoxCsvContext): string {
   const cal = b.pixel_size != null && Number.isFinite(b.pixel_size);
-  const u = ctx.pixelUnit;
+  const u = csvCommentText(ctx.pixelUnit);
   const iL = b.reduce === "sum" ? "intensity_sum" : "intensity";
   const [r1, c1, r2, c2] = b.rect;
   const lines: string[] = [
     "# fermiviewer box-integration profile export",
-    `# image: ${ctx.imageName}`,
-    `# kind: ${ctx.kind} (box integration, both axes)`,
+    `# image: ${csvCommentText(ctx.imageName)}`,
+    `# kind: ${csvCommentText(ctx.kind)} (box integration, both axes)`,
     `# reduce: ${b.reduce}`,
     `# box_px: rows ${r1}-${r2}, cols ${c1}-${c2}`,
     cal
@@ -190,7 +196,7 @@ export function boxProfileToCsv(b: BoxProfileResult, ctx: BoxCsvContext): string
   if (cal) {
     const ps = b.pixel_size as number;
     const [sRow, sCol] = aniso ?? [ps, ps];
-    lines.push(`x_px,x_${u},x_${iL},y_px,y_${u},y_${iL}`);
+    lines.push(csvRow(["x_px", `x_${u}`, `x_${iL}`, "y_px", `y_${u}`, `y_${iL}`]));
     for (let i = 0; i < n; i++) {
       const x =
         i < b.x_pos.length
@@ -223,10 +229,5 @@ export function csvBaseName(name: string | undefined): string {
 
 /** Trigger a browser download of CSV text (same pattern as exportActive). */
 export function downloadCsv(filename: string, text: string): void {
-  const url = URL.createObjectURL(csvBlob(text));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, csvBlob(text));
 }

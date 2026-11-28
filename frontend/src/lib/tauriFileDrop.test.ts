@@ -33,7 +33,13 @@ describe("tauri NSIS installer hooks", () => {
     const nsh = nshRaw;
     for (const macro of ["NSIS_HOOK_PREINSTALL", "NSIS_HOOK_PREUNINSTALL"]) {
       const body = nsh.split(`!macro ${macro}`)[1]?.split("!macroend")[0] ?? "";
-      expect(body).toContain("taskkill /F /T /IM fv-server.exe");
+      // scoped to THIS install: never a bare image-name kill of every fv-server.exe
+      expect(body).not.toMatch(/taskkill[^\n]*\/IM/i);
+      expect(body).toContain("fv-server.exe");
+      expect(body).toContain("Get-CimInstance Win32_Process");
+      expect(body).toContain("ExecutablePath");
+      expect(body).toContain("$INSTDIR");
+      expect(body).toContain("exit 0"); // nothing running is not an error
     }
   });
 });

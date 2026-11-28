@@ -12,5 +12,45 @@
 # ignoreUntil = 2027-01-31
 # reason = "YYYY-MM-DD: why it is tolerable and what clears it"
 #
-# Empty on creation: the first scheduled run (or a manual dispatch) reports
-# whatever the lockfiles currently carry; seed entries from that output.
+# Seeded 2026-11-28 from the first full run (12 advisories). The fixable crates
+# (anyhow, cookie, event-listener, rustix, tokio, url) were bumped with
+# `cargo update -p`; what remains below has no fix reachable from here.
+# All entries expire 2027-02-26 (90 days) and are re-raised for triage then.
+
+# --- Linux-only GTK / D-Bus stack -------------------------------------------
+# Pulled in via tauri -> muda -> gtk and tauri-plugin-single-instance -> zbus
+# under cfg(target_os = "linux"). `cargo tree --target x86_64-pc-windows-msvc`
+# shows none of these crates, so they are NOT shipped in the Windows NSIS
+# bundle (the only release artifact). Clears when upstream tauri moves to gtk4
+# / a newer zbus.
+
+[[IgnoredVulns]]
+id = "GHSA-wrw7-89jp-8q8g"
+ignoreUntil = 2027-02-26
+reason = "2026-11-28: glib 0.18.5 VariantStrIter unsoundness (alias RUSTSEC-2024-0429; osv-scanner groups them, so the GHSA id is the one it matches); Linux-only (gtk3 via tauri/muda), not in the Windows NSIS bundle; fix needs glib 0.20 which gtk 0.18 cannot take"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+ignoreUntil = 2027-02-26
+reason = "2026-11-28: proc-macro-error unmaintained; build-time proc-macro of glib-macros (gtk3), Linux-only, not in the Windows NSIS bundle and never runs at runtime"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+ignoreUntil = 2027-02-26
+reason = "2026-11-28: zbus_names 4.3.2, no fixed release; Linux-only D-Bus via tauri-plugin-single-instance (zbus), not in the Windows NSIS bundle (single-instance uses a named mutex/window message on Windows)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+ignoreUntil = 2027-02-26
+reason = "2026-11-28: zvariant 5.12.0, no fixed release; Linux-only D-Bus stack (zbus), not in the Windows NSIS bundle"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+ignoreUntil = 2027-02-26
+reason = "2026-11-28: zvariant_derive 5.12.0, no fixed release; Linux-only D-Bus stack (zbus), not in the Windows NSIS bundle"
+
+# --- Lockfile-only, not compiled --------------------------------------------
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-02-26
+reason = "2026-11-28: chrono 0.4.45, no fixed release; present in Cargo.lock only as an optional feature of serde_with that no enabled feature activates (`cargo tree -i chrono --target all` prints nothing), so it is not compiled into any target"

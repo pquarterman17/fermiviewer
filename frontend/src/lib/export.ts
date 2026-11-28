@@ -8,6 +8,7 @@ import { exportImage, type ExportOptions } from "./api";
 import { loadPrefs } from "./prefs";
 import { clampScaleBarFont } from "./scaleBarFont";
 import { DEFAULT_DISPLAY, OVERLAY_FONT_PX, useViewer } from "../store/viewer";
+import { saveBlobAs } from "./downloadName";
 
 export interface ExportNowOpts {
   format: ExportOptions["format"];
@@ -143,12 +144,7 @@ export async function exportActive(opts: ExportNowOpts): Promise<string> {
   const { id, options } = buildExportRequest(opts);
   const { blob, filename } = await exportImage(id, options);
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlobAs(filename, blob);
   return filename;
 }
 

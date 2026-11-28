@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { elementMapCsv, spectrumCsv } from "./edsExploreCsv";
+import { elementMapCsv, integrationRegionsCsv, spectrumCsv } from "./edsExploreCsv";
 import type { EdsElementMapResult, Spectrum } from "./api";
+import type { IntegrationRegion } from "./spectrum/regions";
 
 describe("elementMapCsv", () => {
   it("writes a window/background comment header then the counts grid", () => {
@@ -34,6 +35,31 @@ describe("spectrumCsv", () => {
     } as Spectrum;
     expect(spectrumCsv(s)).toBe(
       "energy_keV,counts\n0.000000,5.000000\n0.010000,7.000000",
+    );
+  });
+});
+
+describe("integrationRegionsCsv", () => {
+  const region = (over: Partial<IntegrationRegion>): IntegrationRegion =>
+    ({
+      id: "r", label: "Fe", source: "Sum spectrum", eLo: 6.3, eHi: 6.5,
+      bg: "linear", channels: 20, gross: 100, background: 40, net: 60,
+      sigma: 12.5, fraction: 0.25, ...over,
+    }) as IntegrationRegion;
+
+  it("neutralizes formula-leading and quotes comma-bearing text cells", () => {
+    const csv = integrationRegionsCsv([
+      region({ label: "=HYPERLINK(\"x\")", source: "+cmd|x, \"q\"", bg: "@bg" as never }),
+    ]);
+    const row = csv.split("\n")[1];
+    expect(row.startsWith(`"'=HYPERLINK(""x"")",6.3000,6.5000,'@bg,20,`)).toBe(true);
+    expect(row.endsWith(`,"'+cmd|x, ""q"""`)).toBe(true);
+  });
+
+  it("leaves plain text and numbers byte-identical", () => {
+    const row = integrationRegionsCsv([region({})]).split("\n")[1];
+    expect(row).toBe(
+      "Fe,6.3000,6.5000,linear,20,100.0000,40.0000,60.0000,12.5000,0.250000,Sum spectrum",
     );
   });
 });

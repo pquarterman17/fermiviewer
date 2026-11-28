@@ -21,6 +21,7 @@ import type {
   EdsZetaResult,
   EelsFitResult,
 } from "../api";
+import { csvCommentText, csvTextCell } from "../csvCell";
 
 // ── numeric formatter — mirrors edsQuantCsv.ts / eelsQuantCsv.ts exactly,
 //    so a fit report and a quant export never disagree on how a number
@@ -47,7 +48,7 @@ export function eelsFitReportToCsv(
 ): string {
   const lines: string[] = [
     "# fermiviewer EELS fit report",
-    `# image: ${ctx.imageName}`,
+    `# image: ${csvCommentText(ctx.imageName)}`,
     `# fit_range_ev: ${num(r.fit_range[0])}-${num(r.fit_range[1])}`,
     `# reduced_chi2: ${num(r.reduced_chi2)}`,
     `# r_squared: ${num(r.r_squared)}`,
@@ -58,8 +59,8 @@ export function eelsFitReportToCsv(
   for (const e of r.edges) {
     lines.push(
       [
-        e.element,
-        e.shell,
+        csvTextCell(e.element),
+        csvTextCell(e.shell),
         num(e.onset_ev),
         num(e.amplitude),
         num(e.amplitude_error),
@@ -95,7 +96,7 @@ export function edsFitReportToCsv(
   const hi = r.energy.length > 0 ? r.energy[r.energy.length - 1] : Number.NaN;
   const lines: string[] = [
     "# fermiviewer EDS fit report",
-    `# image: ${ctx.imageName}`,
+    `# image: ${csvCommentText(ctx.imageName)}`,
     `# method: ${zeta ? "zeta-factor" : quant ? "cliff-lorimer" : "none"}`,
     `# energy_range_kev: ${num(lo)}-${num(hi)}`,
     `# reduced_chi2: ${num(r.reduced_chi2)}`,
@@ -109,8 +110,8 @@ export function edsFitReportToCsv(
     const i = qi(el.symbol);
     lines.push(
       [
-        el.symbol,
-        el.line,
+        csvTextCell(el.symbol),
+        csvTextCell(el.line),
         num(el.energy_kev),
         num(el.net_area),
         num(el.net_area_error),
