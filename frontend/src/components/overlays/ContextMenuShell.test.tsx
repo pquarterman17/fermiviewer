@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppHotkeys } from "../../hooks/useAppHotkeys";
 import type { ImageMeta } from "../../lib/api";
 import { fitView } from "../../lib/geometry";
+import ContextMenuShell from "./ContextMenuShell";
 import { useViewer, type Measure } from "../../store/viewer";
 import Filmstrip from "../Library/Filmstrip";
 import MeasureOverlay from "../Stage/MeasureOverlay";
@@ -165,5 +166,23 @@ describe("scale-bar menu Esc", () => {
       key: "Escape",
     });
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("ContextMenuShell horizontal arrows", () => {
+  it("swallows ArrowLeft/Right so they cannot cycle images", () => {
+    const seen = vi.fn();
+    window.addEventListener("keydown", seen);
+    render(
+      <ContextMenuShell x={0} y={0} ariaLabel="m" className="c" onClose={() => {}}>
+        <button role="menuitem">One</button>
+      </ContextMenuShell>,
+    );
+    const item = screen.getByRole("menuitem");
+    item.focus();
+    fireEvent.keyDown(item, { key: "ArrowLeft" });
+    fireEvent.keyDown(item, { key: "ArrowRight" });
+    window.removeEventListener("keydown", seen);
+    expect(seen).not.toHaveBeenCalled();
   });
 });

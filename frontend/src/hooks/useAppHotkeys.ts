@@ -63,8 +63,24 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
       }),
       registerEscape("selection", () => {
         const s = useViewer.getState();
-        if (!free() || s.selectedMulti.length === 0) return false;
-        s.setSelectedMulti([]);
+        // The old single Escape cleared the stage multi-selection; the
+        // single selected measure and a filmstrip multi-selection are the
+        // same "selection" to the user, so one press drops all of them.
+        const multiFilm = s.selected.length > 1;
+        if (
+          !free() ||
+          (s.selectedMulti.length === 0 && !s.selectedMeasure && !multiFilm)
+        )
+          return false;
+        if (s.selectedMulti.length > 0) s.setSelectedMulti([]);
+        if (s.selectedMeasure) s.setSelectedMeasure(null);
+        if (multiFilm) {
+          const keep =
+            s.activeId && s.selected.includes(s.activeId)
+              ? s.activeId
+              : s.selected[s.selected.length - 1];
+          useViewer.setState({ selected: [keep] });
+        }
         return true;
       }),
     ];
@@ -90,8 +106,16 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
       // several are destructive (Backspace closes images). aria-modal="true"
       // has to be backed by actually withholding the global map.
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      // AltGr arrives as ctrl+alt on Windows: AltGr+8/9 types "[" / "]" on a
+      // German layout and must not toggle the side panels. No binding wants
+      // a real Ctrl+Alt chord.
+      if (e.ctrlKey && e.altKey) return;
       const s = useViewer.getState();
       const mod = e.metaKey || e.ctrlKey;
+      // A focused menu owns its keys (Delete, arrows, letters): the plain-key
+      // map below would act on the workspace behind it. Ctrl/Meta app
+      // shortcuts above still work from a menu.
+      const inMenu = t.closest?.('[role="menu"], [role="menubar"]') != null;
 
       const key = e.key.toLowerCase();
       if (mod && (key === "z" || (key === "y" && !e.shiftKey && !e.altKey))) {
@@ -137,6 +161,7 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
         return;
       }
       if (mod) return; // leave other ⌘/Ctrl chords to the browser
+      if (inMenu) return;
       if (s.cmdk) return; // palette owns the keyboard while open
       // Alt chords belong to the menu bar / OS (Alt+F, Alt+D...), never to the
       // single-key tool map.

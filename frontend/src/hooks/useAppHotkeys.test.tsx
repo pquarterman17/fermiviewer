@@ -94,4 +94,66 @@ describe("useAppHotkeys", () => {
     press(document.body, { key: "y", ctrlKey: true });
     expect(redo).toHaveBeenCalledTimes(1);
   });
+
+  describe("focus inside a menu", () => {
+    function menuItem(role: "menu" | "menubar" = "menu"): HTMLElement {
+      const menu = document.createElement("div");
+      menu.setAttribute("role", role);
+      const btn = document.createElement("button");
+      btn.setAttribute("role", "menuitem");
+      menu.appendChild(btn);
+      document.body.appendChild(menu);
+      return btn;
+    }
+
+    it.each(["menu", "menubar"] as const)(
+      "ignores plain keys (Delete, arrows, tool letters) inside role=%s",
+      (role) => {
+        const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+        const cycle = vi.fn();
+        useViewer.setState({ activeId: "a", cycleImage: cycle });
+        const item = menuItem(role);
+        press(item, { key: "Delete" });
+        press(item, { key: "ArrowLeft" });
+        press(item, { key: "ArrowRight" });
+        press(item, { key: "d" });
+        expect(confirm).not.toHaveBeenCalled();
+        expect(cycle).not.toHaveBeenCalled();
+        expect(useViewer.getState().captureMode).toBe("none");
+      },
+    );
+
+    it("still honours Ctrl app shortcuts from a menu", () => {
+      const undo = vi.fn(() => null);
+      useViewer.setState({ undo });
+      press(menuItem(), { key: "z", ctrlKey: true });
+      expect(undo).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("ignores AltGr chords (ctrl+alt) so German AltGr+8/9 does not toggle panels", () => {
+    const toggleLeft = vi.fn();
+    const toggleRight = vi.fn();
+    useViewer.setState({ toggleLeft, toggleRight });
+    press(document.body, { key: "[", ctrlKey: true, altKey: true });
+    press(document.body, { key: "]", ctrlKey: true, altKey: true });
+    expect(toggleLeft).not.toHaveBeenCalled();
+    expect(toggleRight).not.toHaveBeenCalled();
+    press(document.body, { key: "[", ctrlKey: true });
+    expect(toggleLeft).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape in the selection layer clears the measure and filmstrip selection too", () => {
+    useViewer.setState({
+      activeId: "a",
+      selected: ["a", "b"],
+      selectedMeasure: "m1",
+      selectedMulti: [],
+    });
+    press(document.body, { key: "Escape" });
+    const s = useViewer.getState();
+    expect(s.selectedMeasure).toBeNull();
+    expect(s.selected).toEqual(["a"]);
+    expect(s.activeId).toBe("a");
+  });
 });

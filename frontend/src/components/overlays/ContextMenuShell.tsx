@@ -95,7 +95,15 @@ export default function ContextMenuShell({
       items.indexOf(document.activeElement as HTMLElement),
       e.key,
     );
-    if (!target) return;
+    if (!target) {
+      // Left/Right have no meaning in a vertical menu; swallow them so they
+      // never reach the global image-cycling keys.
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     target.focus();
