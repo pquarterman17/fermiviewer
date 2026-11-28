@@ -12,7 +12,6 @@ import pathlib
 import subprocess
 import sys
 import types
-import webbrowser
 
 import pytest
 import uvicorn
@@ -87,6 +86,7 @@ def test_open_browser_later_uses_daemon_timer(monkeypatch) -> None:
 
     assert len(made) == 1
     assert made[0].delay == 1.25
+    assert made[0].callback is server_launch._open_launch
     assert made[0].args == ["http://example.test"]
     assert made[0].daemon is True
     assert made[0].started is True
@@ -100,7 +100,7 @@ def test_open_when_healthy_success_and_timeout(monkeypatch, healthy: bool) -> No
     monkeypatch.setattr(server_launch.time, "monotonic", lambda: next(clock))
     monkeypatch.setattr(server_launch.time, "sleep", lambda _delay: None)
     monkeypatch.setattr(server_launch, "_health_ok", lambda *_args: healthy)
-    monkeypatch.setattr(webbrowser, "open", opened.append)
+    monkeypatch.setattr(server_launch, "open_launch_url", lambda url: opened.append(url) or True)
 
     server_launch._open_when_healthy(
         "http://127.0.0.1:8000", "127.0.0.1", 8000, timeout=1.0

@@ -29,18 +29,39 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fermiviewer.auth import DEV_BOOTSTRAP_PATH, ensure_launch_token, launch_url
+from fermiviewer.browser_open import open_launch_url
 from fermiviewer.netprobe import _bind, _health_ok
 
 if TYPE_CHECKING:
     pass
 
 __all__ = [
+    "_announce_launch",
     "_exit_on_bad_token",
     "_open_browser_later",
     "_open_when_healthy",
     "_run_desktop",
     "_run_dev",
 ]
+
+
+def _open_launch(url: str) -> None:
+    """Open the launch URL via a private temp file (never argv: ``ps`` shows
+    it) and, if no browser could be asked, say how to get in instead."""
+    if not open_launch_url(url):
+        print("Could not open a browser; run `fv --print-url` and open the URL it prints.")
+
+
+def _announce_launch(base: str, url: str, *, no_browser: bool, print_url: bool) -> None:
+    """The startup banner. The token-bearing ``url`` is printed only on request."""
+    print(f"FermiViewer -> {base}   (press Ctrl+C to stop)")
+    if print_url:
+        print(f"  launch URL (contains the API token -- sensitive): {url}")
+    elif no_browser:
+        print(
+            "  no browser opened: run with --print-url to print the launch URL, "
+            "or set FV_API_TOKEN before launch to choose the token"
+        )
 
 
 def _exit_on_bad_token() -> None:
@@ -60,9 +81,7 @@ def _exit_on_bad_token() -> None:
 def _open_browser_later(url: str, delay: float = 0.8) -> None:
     """Fixed-delay browser open — used only for the dev path, where the
     target is the Vite server (no /api/health to poll)."""
-    import webbrowser
-
-    timer = threading.Timer(delay, webbrowser.open, [url])
+    timer = threading.Timer(delay, _open_launch, [url])
     timer.daemon = True  # don't keep the process alive on Ctrl+C in --dev
     timer.start()
 
@@ -71,16 +90,14 @@ def _open_when_healthy(url: str, host: str, port: int, timeout: float = 30.0) ->
     """Open the browser only once the server answers — replaces the old
     fixed-delay timer, which raced a cold numpy/scipy import and showed
     'can't reach this page'. Polls /api/health in a daemon thread."""
-    import webbrowser
-
     def _wait_then_open() -> None:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if _health_ok(host, port):
-                webbrowser.open(url)
+                _open_launch(url)
                 return
             time.sleep(0.25)
-        webbrowser.open(url)  # last resort: open anyway after the timeout
+        _open_launch(url)  # last resort: open anyway after the timeout
 
     threading.Thread(target=_wait_then_open, daemon=True).start()
 
@@ -190,7 +207,7 @@ def _run_desktop() -> None:
         t.join(timeout=5)
 
 
-def _run_dev() -> None:
+def _run_dev(*, print_url: bool = False) -> None:
     """Vite dev server (HMR) + reloading uvicorn in one terminal."""
     import os
     import subprocess
@@ -220,6 +237,8 @@ def _run_dev() -> None:
     vite = subprocess.Popen([npm, "run", "dev"], cwd=frontend)
     bootstrap = launch_url("http://localhost:5173", token, DEV_BOOTSTRAP_PATH)
     print(f"FermiViewer dev UI -> {redact(bootstrap)}")
+    if print_url:
+        print(f"  launch URL (contains the API token -- sensitive): {bootstrap}")
     _open_browser_later(bootstrap, delay=2.0)
     try:
         uvicorn.run(

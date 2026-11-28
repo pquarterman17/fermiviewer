@@ -92,10 +92,29 @@ def _normalized_path(path: str) -> str:
 
 _PUBLIC_API = frozenset({"/api/health"})
 _UNAUTHORIZED = "missing or invalid API token"
-_LOCKED_PAGE = (
-    "<!doctype html><html lang=en><meta charset=utf-8><title>FermiViewer</title>"
-    "<p>This FermiViewer window needs its launch link. Open FermiViewer again, or "
-    "use the link fv printed when it started.</p></html>"
+_LOCKED_STYLE = (
+    "font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em"
+)
+# Served under the CSP: no <style> block, only style attributes. Says how to
+# get in, never what the token is. Whether a ``token=`` was supplied is the
+# caller's own input, so telling a stale link from no link leaks nothing.
+_LOCKED_HEAD = (
+    "<!doctype html><html lang=en><meta charset=utf-8><title>FermiViewer is locked</title>"
+    f'<body style="{_LOCKED_STYLE}"><h1 style="font-size:1.25em">FermiViewer is locked</h1>'
+)
+_LOCKED_TAIL = (
+    "<p>Relaunch it with <code>fv</code> and it opens a fresh window. On a "
+    "machine with no browser (SSH, headless), run <code>fv --print-url</code> and open "
+    "the URL it prints; that URL contains a secret, so do not share it.</p></body></html>"
+)
+_LOCKED_MISSING = (
+    _LOCKED_HEAD + "<p>This page needs the launch link FermiViewer made.</p>" + _LOCKED_TAIL
+)
+_LOCKED_STALE = (
+    _LOCKED_HEAD
+    + "<p>That launch link is not valid for this server. It is probably left over "
+    "from an earlier FermiViewer session.</p>"
+    + _LOCKED_TAIL
 )
 _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
@@ -197,8 +216,9 @@ def _bootstrap(request: Request, target: str) -> Response:
     return HTMLResponse(page, headers={"Set-Cookie": cookie, **_NO_STORE})
 
 
-def _locked() -> HTMLResponse:
-    return HTMLResponse(_LOCKED_PAGE, status_code=401, headers=_NO_STORE)
+def _locked(*, stale: bool = False) -> HTMLResponse:
+    page = _LOCKED_STALE if stale else _LOCKED_MISSING
+    return HTMLResponse(page, status_code=401, headers=_NO_STORE)
 
 
 def _launch_token_ok(request: Request) -> bool:
@@ -209,7 +229,7 @@ async def _index(request: Request, call_next: CallNext) -> Response:
     """The SPA index: bootstrap the cookie from a launch URL, else need it."""
     if TOKEN_QUERY in request.query_params:
         target = _normalized_path(request.url.path)
-        return _bootstrap(request, target) if _launch_token_ok(request) else _locked()
+        return _bootstrap(request, target) if _launch_token_ok(request) else _locked(stale=True)
     if not authorized(request):
         return _locked()
     return await call_next(request)

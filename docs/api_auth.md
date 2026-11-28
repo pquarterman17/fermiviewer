@@ -54,11 +54,32 @@ them (`docs/api-reference.md` is generated from `fermiviewer.api`).
 
 | Run mode | What opens the launch URL |
 |---|---|
-| `fv` | The browser tab fv opens. fv also prints the URL. |
-| `fv --no-browser` (headless sidecar) | Nothing. Open the printed `FermiViewer -> ...` URL yourself. |
+| `fv` | The browser tab fv opens, via a private temp file (below). fv does not print the token. |
+| `fv --no-browser` (headless sidecar) | Nothing. Use `--print-url`, or open `http://127.0.0.1:<port>/?token=$FV_API_TOKEN` yourself when you set the variable. |
 | `fv --desktop` | The pywebview window loads the launch URL. |
 | Tauri shell | The shell generates the token, passes it to the sidecar as `FV_API_TOKEN`, and navigates to the launch URL. It never adopts a server that is already running, because it cannot know that server's token. |
 | `fv --dev` | See below. |
+
+#### Opening the browser without leaking the token
+
+`webbrowser.open("http://.../?token=...")` would put the token in the opener's
+command line, where `ps` shows it to every local user. fv instead writes a
+throwaway HTML file (`fermiviewer/browser_open.py`) in a private temp directory
+(mode 0700), as a 0600 file holding only a meta refresh to the launch URL, and
+opens that `file://` path. The file is deleted 30 seconds later (and at exit).
+So the token never reaches argv or stdout. If the file cannot be written, fv
+opens nothing and says so; it never falls back to a token-bearing argv.
+
+For headless or SSH use, `fv --print-url` prints the full launch URL. **That
+URL contains the API token: treat the output as a secret** (do not paste it
+into a bug report or keep it in shell history or CI logs). With `--dev` the
+flag prints the bootstrap URL unredacted.
+
+The locked page (401 for `/` without a valid token) tells the user to relaunch
+`fv`, or run `fv --print-url`. A `?token=` that does not match gets a variant
+saying the link is probably left over from an earlier session; that reveals
+nothing, since the caller supplied the value. It carries no inline `<style>`
+block (CSP); styling is style attributes.
 
 A second `fv` started while another FermiViewer holds port 8000 does not reuse
 it (it cannot know its token): the browser CLI floats to the next free port;

@@ -306,6 +306,7 @@ def __getattr__(name: str) -> FastAPI:
 # re-exported here so main() below and existing tests/monkeypatches keep
 # working unchanged.
 from fermiviewer.server_launch import (  # noqa: E402 — re-export
+    _announce_launch,
     _exit_on_bad_token,
     _open_browser_later,  # noqa: F401
     _open_when_healthy,
@@ -341,6 +342,13 @@ def main() -> None:
         "--no-browser",
         action="store_true",
         help="do not open the browser automatically",
+    )
+    parser.add_argument(
+        "--print-url",
+        action="store_true",
+        help="print the full launch URL, which CONTAINS THE API TOKEN, for "
+        "headless/SSH use (the browser is otherwise opened without it ever "
+        "reaching argv or stdout). Treat the output as a secret",
     )
     parser.add_argument(
         "--no-auto-shutdown",
@@ -413,7 +421,7 @@ def main() -> None:
         launch.set_launch_dir(os.getcwd())
 
     if args.dev:
-        _run_dev()
+        _run_dev(print_url=args.print_url)
         return
     if args.desktop:
         _run_desktop()
@@ -461,19 +469,15 @@ def main() -> None:
             "or run `fermiviewer --dev` for the hot-reloading dev setup."
         )
     # The launch URL carries the per-launch token once; the index trades it
-    # for an HttpOnly cookie and redirects it out of the address bar.
-    # The token itself is never printed: stdout can end up in logs.
+    # for an HttpOnly cookie and redirects it out of the address bar. The
+    # token is never printed unless --print-url asks (stdout can end up in
+    # logs) and the browser is opened through a private temp file, not argv.
     base = f"http://{host}:{port}"
     if dist is not None:
+        url = launch_url(base, get_app().state.api_token)
         if not args.no_browser:
-            _open_when_healthy(launch_url(base, get_app().state.api_token), host, port)
-            print(f"FermiViewer -> {base}   (press Ctrl+C to stop)")
-        else:
-            print(
-                f"FermiViewer -> {base}   (press Ctrl+C to stop)\n"
-                f"  open {base}/?token=<FV_API_TOKEN>; set FV_API_TOKEN "
-                "before launch to choose the token"
-            )
+            _open_when_healthy(url, host, port)
+        _announce_launch(base, url, no_browser=args.no_browser, print_url=args.print_url)
 
     # hold the Server object so the lifecycle watchdog can stop it
     global _auto_shutdown, _server

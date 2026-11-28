@@ -168,7 +168,7 @@ def test_index_without_token_is_401_page(app: FastAPI) -> None:
 def test_index_gate_covers_every_spelling(app: FastAPI, path: str) -> None:
     r = _anon(app).get(path, follow_redirects=False)
     assert r.status_code == 401, path
-    assert "FermiViewer</title>" in r.text and "console" not in r.text
+    assert "FermiViewer is locked" in r.text and "console.log" not in r.text
     assert "set-cookie" not in r.headers
 
 
@@ -187,6 +187,19 @@ def test_openapi_and_docs_are_not_served(app: FastAPI) -> None:
     for path in ("/openapi.json", "/docs", "/redoc", "/api/openapi.json"):
         assert c.get(path).status_code in (401, 404), path
     assert app.openapi_url is None and app.docs_url is None and app.redoc_url is None
+
+
+def test_locked_page_says_how_to_get_in(app: FastAPI) -> None:
+    missing = _anon(app).get("/")
+    stale = _anon(app).get("/?token=" + "u" * 43)
+    for r in (missing, stale):
+        assert r.status_code == 401
+        assert "fv --print-url" in r.text and "Relaunch" in r.text
+        assert "link fv printed" not in r.text
+        assert "<style" not in r.text.lower() and "<script" not in r.text.lower()
+        assert TOKEN not in r.text and "u" * 43 not in r.text  # never echoes a token
+    assert "earlier FermiViewer session" in stale.text
+    assert "earlier FermiViewer session" not in missing.text
 
 
 def test_index_with_wrong_token_sets_no_cookie(app: FastAPI) -> None:
