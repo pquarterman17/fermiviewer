@@ -153,6 +153,33 @@ def test_index_without_token_is_401_page(app: FastAPI) -> None:
     assert "set-cookie" not in r.headers
 
 
+@pytest.mark.parametrize(
+    "path", ["//", "/index.html/", "/./", "/%2e/", "/x/../", "/index.html/.", "//index.html"]
+)
+def test_index_gate_covers_every_spelling(app: FastAPI, path: str) -> None:
+    r = _anon(app).get(path, follow_redirects=False)
+    assert r.status_code == 401, path
+    assert "FermiViewer</title>" in r.text and "console" not in r.text
+    assert "set-cookie" not in r.headers
+
+
+def test_index_spelling_with_cookie_still_serves(app: FastAPI) -> None:
+    assert _anon(app, {COOKIE: TOKEN}).get("//").status_code == 200
+
+
+def test_launch_url_on_odd_spelling_refreshes_to_a_canonical_path(app: FastAPI) -> None:
+    r = _anon(app).get(f"//?token={TOKEN}", follow_redirects=False)
+    assert r.status_code == 200
+    assert _refresh_target(r.text) == "/"  # never "//": that is protocol-relative
+
+
+def test_openapi_and_docs_are_not_served(app: FastAPI) -> None:
+    c = _anon(app)
+    for path in ("/openapi.json", "/docs", "/redoc", "/api/openapi.json"):
+        assert c.get(path).status_code in (401, 404), path
+    assert app.openapi_url is None and app.docs_url is None and app.redoc_url is None
+
+
 def test_index_with_wrong_token_sets_no_cookie(app: FastAPI) -> None:
     r = _anon(app).get("/?token=" + "u" * 43, follow_redirects=False)
     assert r.status_code == 401

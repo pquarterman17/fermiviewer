@@ -42,7 +42,13 @@ cookies are scoped by host, not port.
 The index sets the cookie **only** for a request that already presents the
 token. A request to `/` with neither the token nor the cookie gets a short
 401 page asking for the launch link, so a local process cannot fetch the
-cookie by asking for `/`.
+cookie by asking for `/`. The gate looks at the *normalized* path, the way
+`StaticFiles` resolves it, so `//`, `/index.html/`, `/./`, `/%2e/` and
+`/x/../` are gated exactly like `/`.
+
+FastAPI's `/docs`, `/redoc` and `/openapi.json` are disabled: they would list
+every route to any local process without the token. Nothing in the repo reads
+them (`docs/api-reference.md` is generated from `fermiviewer.api`).
 
 | Run mode | What opens the launch URL |
 |---|---|

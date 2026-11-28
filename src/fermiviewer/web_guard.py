@@ -13,7 +13,8 @@ Order per request:
    ``/api/health`` (launch and readiness probes). There is no CORS layer, so
    no preflight is answered. Under ``fv --dev`` only,
    ``/api/auth/bootstrap?token=...`` sets the cookie on the Vite origin.
-3. The SPA index (``/``, ``/index.html``): ``?token=`` matching the server's
+3. The SPA index (``/``, ``/index.html``, and every spelling StaticFiles
+   normalizes to them: ``//``, ``/./``, ``/x/../``): ``?token=`` matching the server's
    token sets the cookie and redirects to strip it; a request with neither a
    valid token nor the cookie gets a short 401 page instead of an app that
    cannot reach its API. Static assets are served to anyone (no secrets).
@@ -61,6 +62,24 @@ CSP = (
 )
 
 _INDEX_PATHS = frozenset({"/", "/index.html"})
+
+
+def _normalized_path(path: str) -> str:
+    """``path`` as StaticFiles will resolve it: empty and ``.`` segments
+    dropped, ``..`` applied, backslashes read as separators. ``//``,
+    ``/index.html/``, ``/./`` and ``/x/../`` all name the SPA shell, so the
+    index gate must look at this and not at the raw string."""
+    parts: list[str] = []
+    for seg in path.replace("\\", "/").split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(seg)
+    return "/" + "/".join(parts)
+
 _PUBLIC_API = frozenset({"/api/health"})
 _UNAUTHORIZED = "missing or invalid API token"
 _LOCKED_PAGE = (
@@ -179,7 +198,8 @@ def _launch_token_ok(request: Request) -> bool:
 async def _index(request: Request, call_next: CallNext) -> Response:
     """The SPA index: bootstrap the cookie from a launch URL, else need it."""
     if TOKEN_QUERY in request.query_params:
-        return _bootstrap(request, request.url.path) if _launch_token_ok(request) else _locked()
+        target = _normalized_path(request.url.path)
+        return _bootstrap(request, target) if _launch_token_ok(request) else _locked()
     if not authorized(request):
         return _locked()
     return await call_next(request)
@@ -207,6 +227,7 @@ async def security_guard(request: Request, call_next: CallNext) -> Response:
     path = request.url.path
     if path.startswith("/api"):
         return await _api(request, call_next)
-    response = await (_index(request, call_next) if path in _INDEX_PATHS else call_next(request))
+    is_index = _normalized_path(path) in _INDEX_PATHS
+    response = await (_index(request, call_next) if is_index else call_next(request))
     response.headers["Content-Security-Policy"] = CSP
     return response

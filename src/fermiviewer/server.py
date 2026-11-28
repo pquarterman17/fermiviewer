@@ -153,7 +153,16 @@ def create_app(
     from fermiviewer.server_routers import include_all_routers
     from fermiviewer.storelock import StoreLockTimeoutError
 
-    app = FastAPI(title="fermiviewer", version=__version__, lifespan=_lifespan)
+    # No /docs, /redoc or /openapi.json: they would list every route to any
+    # local process without the token (nothing in the repo reads them).
+    app = FastAPI(
+        title="fermiviewer",
+        version=__version__,
+        lifespan=_lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     app.state.dev_origins = frozenset(
         dev_origins_from_env() if dev_origins is None else dev_origins
     )
