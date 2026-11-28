@@ -283,7 +283,7 @@ def test_shipped_pages_have_no_inline_script_or_style(page: str) -> None:
     # script-src / style-src are 'self'-only: an inline <script> or <style>
     # block would be refused (the pages' code lives in public/*.js, *.css)
     text = (Path(__file__).resolve().parents[1] / "frontend" / page).read_text()
-    for tag in re.findall(r"<(script|style)\b([^>]*)>", text):
-        if tag[0] == "style":
+    for tag in re.findall(r"<(script|style)\b([^>]*)>", text, flags=re.IGNORECASE):
+        if tag[0].lower() == "style":
             raise AssertionError("inline <style> block")
-        assert "src=" in tag[1], f"inline <script> in {page}"
+        assert "src=" in tag[1].lower(), f"inline <script> in {page}"

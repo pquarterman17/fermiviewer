@@ -413,11 +413,18 @@ def main() -> None:
         )
     # The launch URL carries the per-launch token once; the index trades it
     # for an HttpOnly cookie and redirects it out of the address bar.
-    url = launch_url(f"http://{host}:{port}", app.state.api_token)
+    # The token itself is never printed: stdout can end up in logs.
+    base = f"http://{host}:{port}"
     if dist is not None:
         if not args.no_browser:
-            _open_when_healthy(url, host, port)
-        print(f"FermiViewer -> {url}   (press Ctrl+C to stop)")
+            _open_when_healthy(launch_url(base, app.state.api_token), host, port)
+            print(f"FermiViewer -> {base}   (press Ctrl+C to stop)")
+        else:
+            print(
+                f"FermiViewer -> {base}   (press Ctrl+C to stop)\n"
+                f"  open {base}/?token=<FV_API_TOKEN>; set FV_API_TOKEN "
+                "before launch to choose the token"
+            )
 
     # hold the Server object so the lifecycle watchdog can stop it
     global _auto_shutdown, _server
