@@ -1,4 +1,5 @@
 import type { BatchRecipeStep } from "./api";
+import { trySetItem } from "./safeStorage";
 
 const STORAGE_KEY = "fermiviewer.batchRecipePresets.v1";
 const FORMAT = "fermiviewer-batch-preset";
@@ -92,7 +93,7 @@ export function loadBatchRecipePresets(): BatchRecipePreset[] {
 }
 
 export function storeBatchRecipePresets(presets: BatchRecipePreset[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(presets));
+  trySetItem(STORAGE_KEY, JSON.stringify(presets));
 }
 
 export function saveBatchRecipePreset(

@@ -22,6 +22,7 @@ import {
 } from "./api/batch";
 import type { ImageMeta } from "./api/core";
 import { wireToOp } from "./macroOpMap";
+import { trySetItem } from "./safeStorage";
 
 export type MacroStep =
   | {
@@ -69,18 +70,6 @@ export function stopRecording(): { total: number; legacy: number; persisted: boo
     legacy: steps.filter((s) => s.kind === "legacy").length,
     persisted,
   };
-}
-
-/** localStorage.setItem can throw (quota exceeded, private-browsing
- *  restrictions, serialization edge cases) — callers here run inside menu
- *  actions with no surrounding try/catch, so this must never propagate. */
-function trySetItem(key: string, value: string): boolean {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** Called by the api layer on every POST. No-op unless recording. */

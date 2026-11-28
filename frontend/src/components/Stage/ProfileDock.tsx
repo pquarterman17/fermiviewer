@@ -1,11 +1,12 @@
-import { lazy } from "react";
 
+
+import { lazyRegion } from "../../lib/lazyRegion";
 import { useStageInfo } from "../../store/stage";
 import ChunkBoundary from "../ChunkBoundary";
 
 // The profile chart carries uPlot; fetch it with the first profile drawn
 // rather than on first paint.
-const DockPlot = lazy(() => import("./DockPlot"));
+const DockPlot = lazyRegion(() => import("./DockPlot"));
 
 export default function ProfileDock() {
   const hasProfile = useStageInfo((s) => s.profile !== null);

@@ -1,19 +1,20 @@
-import { lazy, type ReactNode } from "react";
+import { lazyRegion } from "../../lib/lazyRegion";
+import { type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { useParamDialog } from "../../store/params";
 import { useViewer, type ViewerState } from "../../store/viewer";
 import ChunkBoundary from "../ChunkBoundary";
 
-const BatchDialog = lazy(() => import("./BatchDialog"));
-const CalibrationManager = lazy(() => import("./CalibrationManager"));
-const ExportDialog = lazy(() => import("./ExportDialog"));
-const FolderOpenDialog = lazy(() => import("./FolderOpenDialog"));
-const GalleryGrid = lazy(() => import("./GalleryGrid"));
-const MetadataDialog = lazy(() => import("./MetadataDialog"));
-const ParamDialog = lazy(() => import("./ParamDialog"));
-const PrefsWindow = lazy(() => import("./PrefsWindow"));
-const ShortcutsOverlay = lazy(() => import("./ShortcutsOverlay"));
+const BatchDialog = lazyRegion(() => import("./BatchDialog"));
+const CalibrationManager = lazyRegion(() => import("./CalibrationManager"));
+const ExportDialog = lazyRegion(() => import("./ExportDialog"));
+const FolderOpenDialog = lazyRegion(() => import("./FolderOpenDialog"));
+const GalleryGrid = lazyRegion(() => import("./GalleryGrid"));
+const MetadataDialog = lazyRegion(() => import("./MetadataDialog"));
+const ParamDialog = lazyRegion(() => import("./ParamDialog"));
+const PrefsWindow = lazyRegion(() => import("./PrefsWindow"));
+const ShortcutsOverlay = lazyRegion(() => import("./ShortcutsOverlay"));
 
 /** Mount modal code only after its corresponding open state is requested. */
 export default function LazyOverlays() {
@@ -35,7 +36,10 @@ export default function LazyOverlays() {
   // awaits askParams -> ParamDialog), and a shared boundary re-suspends on the
   // second chunk: React hides the already-committed dialog and tears down its
   // effects, so the open dialog blanks and its focus state is lost. Each
-  // boundary mounts with its overlay, so a failed load resets on close.
+  // boundary mounts with its overlay. A failed chunk load recovers on reopen
+  // (or Retry) only because these are lazyRegion(), which gives each mount its
+  // own lazy(); a plain module-level lazy() would re-throw the same cached
+  // rejection forever.
   return (
     <>
       {open.batch && <Boundary label="Batch" flag="batchOpen"><BatchDialog /></Boundary>}

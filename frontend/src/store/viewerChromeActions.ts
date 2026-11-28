@@ -9,6 +9,7 @@
 
 import type { StateCreator } from "zustand";
 
+import { trySetItem } from "../lib/safeStorage";
 import { pref, systemTheme, THEME_KEY, writePref } from "./viewerSession";
 import type { ViewerState } from "./viewerState";
 import type { Theme } from "./viewerTypes";
@@ -40,7 +41,7 @@ export function createChromeActions(
     setTheme: (choice) => {
       const eff: Theme = choice === "system" ? systemTheme() : choice;
       document.documentElement.setAttribute("data-theme", eff);
-      localStorage.setItem(THEME_KEY, choice); // remember the CHOICE, incl. "system"
+      trySetItem(THEME_KEY, choice); // remember the CHOICE, incl. "system"
       writePref("theme", choice);
       set({ theme: eff });
     },

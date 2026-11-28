@@ -30,6 +30,10 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
   const { stageRef } = ctx;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A focused control (filmstrip card, workshop canvas, tab strip) that
+      // already acted on this key calls preventDefault; running the global
+      // binding too would act twice on one press.
+      if (e.defaultPrevented) return;
       const t = e.target as HTMLElement;
       // never hijack keys (Del closing files, sbs ←/→/Tab, capture shortcuts)
       // while a form control or rich-text editor has focus
@@ -47,10 +51,12 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
       const s = useViewer.getState();
       const mod = e.metaKey || e.ctrlKey;
 
-      if (mod && e.key.toLowerCase() === "z") {
+      const key = e.key.toLowerCase();
+      if (mod && (key === "z" || (key === "y" && !e.shiftKey && !e.altKey))) {
         e.preventDefault();
-        const entry = e.shiftKey ? s.redo() : s.undo();
-        const verb = e.shiftKey ? "redo" : "undo";
+        const isRedo = key === "y" || e.shiftKey;
+        const entry = isRedo ? s.redo() : s.undo();
+        const verb = isRedo ? "redo" : "undo";
         s.setStatus(
           entry ? `${verb}: ${undoLabel(entry)}` : `nothing to ${verb}`,
         );
@@ -90,6 +96,10 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
       }
       if (mod) return; // leave other ⌘/Ctrl chords to the browser
       if (s.cmdk) return; // palette owns the keyboard while open
+      // Alt chords belong to the menu bar / OS (Alt+F, Alt+D...), never to the
+      // single-key tool map.
+      if (e.altKey) return;
+      const inToolWindow = t.closest?.(".fvd-tool-window") != null;
 
       // Side-by-side compare: ←/→ step the FOCUSED pane within its bound
       // group (the other panes stay frozen); Tab cycles which pane is focused
@@ -194,6 +204,9 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
           break;
         case "Delete":
         case "Backspace":
+          // Destructive: not a chord (Shift+Delete), and never from a button
+          // inside a floating tool window, which has its own controls.
+          if (e.shiftKey || inToolWindow) return;
           // Precedence: a selected annotation/measure wins (active-editing
           // context); otherwise Del removes the selected file(s) from the
           // library panel. closeImage is session-only — the file on disk

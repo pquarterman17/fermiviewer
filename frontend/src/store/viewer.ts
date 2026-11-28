@@ -22,6 +22,7 @@ import {
   type OpenedMeta,
 } from "../lib/api";
 import { logStatus } from "../lib/errlog";
+import { trySetItem } from "../lib/safeStorage";
 import { clampScaleBarFont } from "../lib/scaleBarFont";
 import { useAfmForce } from "./afmForce";
 import { createChromeActions, initialChrome } from "./viewerChromeActions";
@@ -178,7 +179,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
         localStorage.getItem("fv_recent") ?? "[]",
       ) as string[];
       const next = [...paths, ...prev.filter((p) => !paths.includes(p))];
-      localStorage.setItem("fv_recent", JSON.stringify(next.slice(0, 8)));
+      trySetItem("fv_recent", JSON.stringify(next.slice(0, 8)));
     } catch {
       /* quota/parse — recents are best-effort */
     }
@@ -326,7 +327,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
 
   setView: (id, view) => {
     const views = { ...get().views, [id]: view };
-    localStorage.setItem(VIEWS_KEY, JSON.stringify(views));
+    trySetItem(VIEWS_KEY, JSON.stringify(views));
     set({ views });
   },
 
@@ -411,7 +412,7 @@ export const useViewer = create<ViewerState>((set, get) => ({
 
   setOverlay: (patch) => {
     const overlay = { ...get().overlay, ...patch };
-    localStorage.setItem(OVERLAY_KEY, JSON.stringify(overlay));
+    trySetItem(OVERLAY_KEY, JSON.stringify(overlay));
     set({ overlay });
   },
 

@@ -1,30 +1,31 @@
-import { lazy } from "react";
 
+
+import { lazyRegion } from "../../lib/lazyRegion";
 import { useViewer, type ToolKind } from "../../store/viewer";
 import ChunkBoundary from "../ChunkBoundary";
 import ToolWindow from "./ToolWindow";
 
-const DiffractionWorkshop = lazy(() => import("../workshops/DiffractionWorkshop"));
-const FftMaskWorkshop = lazy(() => import("../workshops/FftMaskWorkshop"));
-const PixelInspector = lazy(() => import("../workshops/PixelInspector"));
-const ColorOverlayWorkshop = lazy(() => import("../workshops/ColorOverlayWorkshop"));
-const LayersWorkshop = lazy(() => import("../workshops/LayersWorkshop"));
-const StructureWorkshop = lazy(() => import("../workshops/StructureWorkshop"));
-const SurfaceView = lazy(() => import("../workshops/SurfaceView"));
-const RoughnessWorkshop = lazy(() => import("../workshops/RoughnessWorkshop"));
-const AfmSurfaceWorkshop = lazy(() => import("../workshops/AfmSurfaceWorkshop"));
-const AfmStepHeightWorkshop = lazy(() => import("../workshops/AfmStepHeightWorkshop"));
-const AfmForceWorkshop = lazy(() => import("../workshops/AfmForceWorkshop"));
-const ElementalWorkshop = lazy(
+const DiffractionWorkshop = lazyRegion(() => import("../workshops/DiffractionWorkshop"));
+const FftMaskWorkshop = lazyRegion(() => import("../workshops/FftMaskWorkshop"));
+const PixelInspector = lazyRegion(() => import("../workshops/PixelInspector"));
+const ColorOverlayWorkshop = lazyRegion(() => import("../workshops/ColorOverlayWorkshop"));
+const LayersWorkshop = lazyRegion(() => import("../workshops/LayersWorkshop"));
+const StructureWorkshop = lazyRegion(() => import("../workshops/StructureWorkshop"));
+const SurfaceView = lazyRegion(() => import("../workshops/SurfaceView"));
+const RoughnessWorkshop = lazyRegion(() => import("../workshops/RoughnessWorkshop"));
+const AfmSurfaceWorkshop = lazyRegion(() => import("../workshops/AfmSurfaceWorkshop"));
+const AfmStepHeightWorkshop = lazyRegion(() => import("../workshops/AfmStepHeightWorkshop"));
+const AfmForceWorkshop = lazyRegion(() => import("../workshops/AfmForceWorkshop"));
+const ElementalWorkshop = lazyRegion(
   () => import("../workshops/ElementalWorkshop"),
 );
-const CrossSectionGuide = lazy(() => import("../workshops/CrossSectionGuide"));
-const NoiseWorkshop = lazy(() => import("../workshops/NoiseWorkshop"));
-const InterfaceWidthWorkshop = lazy(() => import("../workshops/InterfaceWidthWorkshop"));
-const DefectWorkshop = lazy(() => import("../workshops/DefectWorkshop"));
-const FourDWorkshop = lazy(() => import("../workshops/FourDWorkshop"));
-const ProjectComparePanel = lazy(() => import("../workshops/ProjectComparePanel"));
-const ProjectResultsWorkshop = lazy(() => import("../workshops/ProjectResultsWorkshop"));
+const CrossSectionGuide = lazyRegion(() => import("../workshops/CrossSectionGuide"));
+const NoiseWorkshop = lazyRegion(() => import("../workshops/NoiseWorkshop"));
+const InterfaceWidthWorkshop = lazyRegion(() => import("../workshops/InterfaceWidthWorkshop"));
+const DefectWorkshop = lazyRegion(() => import("../workshops/DefectWorkshop"));
+const FourDWorkshop = lazyRegion(() => import("../workshops/FourDWorkshop"));
+const ProjectComparePanel = lazyRegion(() => import("../workshops/ProjectComparePanel"));
+const ProjectResultsWorkshop = lazyRegion(() => import("../workshops/ProjectResultsWorkshop"));
 
 const titles: Record<ToolKind, string> = {
   // Both kinds open the one workspace; the title says so, and the
