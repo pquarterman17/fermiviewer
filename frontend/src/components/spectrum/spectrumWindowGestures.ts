@@ -112,7 +112,6 @@ export function attachWindowGestures(
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    e.stopPropagation(); // the app's global hotkeys also use arrows
     const step = opts.nudgeStep() * (e.shiftKey ? COARSE : 1);
     const delta = e.key === "ArrowLeft" ? -step : step;
     keyed = nudge(keyed ?? opts.getWindows(), "signal", delta);
