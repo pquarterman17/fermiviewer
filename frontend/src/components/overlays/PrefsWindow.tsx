@@ -269,6 +269,12 @@ export default function PrefsWindow() {
                 <Row label="Show minimap by default">
                   <Toggle checked={p.minimap} onChange={(v) => set("minimap", v)} />
                 </Row>
+                <Row
+                  label="Keep tool armed after use"
+                  hint="measure / crop capture tools stay active after each capture; Esc or the tool button turns them off"
+                >
+                  <Toggle checked={p.keepToolArmed} onChange={(v) => set("keepToolArmed", v)} />
+                </Row>
                 <Row label="Pixel-inspector grid" hint="odd N for the N×N value grid">
                   <Num value={p.inspectorGrid} min={3} max={15} step={2} onChange={(v) => set("inspectorGrid", v)} />
                 </Row>

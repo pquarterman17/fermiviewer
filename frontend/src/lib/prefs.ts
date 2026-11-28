@@ -37,6 +37,10 @@ export interface Prefs {
   /** Inspector tools layout: separate cards vs one unified browser. */
   toolsLayout: "cards" | "unified";
   minimap: boolean;
+  /** Capture tools (distance, profile, ROI, ...) stay armed after a
+   *  completed capture instead of dropping back to the cursor. Off by
+   *  default (one-shot). Read at use time via lib/toolArming.ts. */
+  keepToolArmed: boolean;
   /** Pixel-inspector grid dimension, odd. */
   inspectorGrid: number;
 
@@ -109,6 +113,7 @@ export const DEFAULTS: Prefs = {
   autoContrastOnOpen: false,
   toolsLayout: "cards",
   minimap: true,
+  keepToolArmed: false,
   inspectorGrid: 7,
   overlayColor: "#ffffff",
   overlaySize: "L",
