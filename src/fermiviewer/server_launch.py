@@ -24,8 +24,9 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fermiviewer.netprobe import _bind, _health_ok
 
@@ -68,6 +69,32 @@ _WEBVIEW_BACKEND_HINT = (
     "WebKitGTK (e.g. `sudo apt install python3-gi gir1.2-webkit2-4.1`) or "
     "PyQt5/PySide2, then retry."
 )
+
+
+def _webview_start_kwargs(
+    start: Callable[..., object], storage_dir: Path
+) -> dict[str, Any]:
+    """Keyword arguments that make pywebview keep the window's browser storage.
+
+    pywebview 4+ starts in ``private_mode=True`` with no ``storage_path``, so
+    the window's ``localStorage`` (prefs, recents, presets, macros) is thrown
+    away at every exit. Pass a per-user ``storage_path`` and
+    ``private_mode=False``, but only the ones this pywebview's ``start``
+    accepts: an older one without them starts exactly as before.
+    """
+    import inspect
+
+    try:
+        params = inspect.signature(start).parameters
+    except (TypeError, ValueError):
+        return {}
+    takes_any = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+    kwargs: dict[str, Any] = {}
+    if takes_any or "private_mode" in params:
+        kwargs["private_mode"] = False
+    if takes_any or "storage_path" in params:
+        kwargs["storage_path"] = str(storage_dir)
+    return kwargs
 
 
 def _run_desktop() -> None:
@@ -125,7 +152,11 @@ def _run_desktop() -> None:
             min_size=(1024, 700),
             background_color="#16141d",
         )
-        webview.start()
+        from fermiviewer.usermeta import config_dir
+
+        storage = config_dir() / "webview"
+        storage.mkdir(parents=True, exist_ok=True)
+        webview.start(**_webview_start_kwargs(webview.start, storage))
     except Exception as e:
         print(f"--desktop: {_WEBVIEW_BACKEND_HINT}\n(error: {e})")
     finally:
