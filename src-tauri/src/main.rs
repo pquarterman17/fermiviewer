@@ -5,11 +5,18 @@
 // start (cold numpy/scipy import, first-run AV scan) never leaves the
 // user staring at a "can't reach this page" error that won't retry.
 //
-// Port policy (mirrors the sibling quantized shell / the fv CLI): reuse an
-// already-healthy FermiViewer server on the default port; if a foreign app
-// holds it (the sibling quantized shares the 8000 default), spawn our
-// sidecar on a free ephemeral port and point the window there instead of
-// timing out against the wrong app.
+// Port policy (mirrors the sibling quantized shell): spawn our sidecar on the
+// default port when it is free, else on a free ephemeral port (a foreign app
+// such as the sibling quantized, or another FermiViewer, may hold 8000). An
+// already-running server is never adopted: every /api call needs that
+// server's per-launch API token, which this shell only knows for a sidecar it
+// launched itself. Single-instance (below) already stops a second shell, so
+// the only server that can be on 8000 here is foreign or an orphan.
+//
+// API token (docs/api_auth.md): the shell generates it, hands it to the
+// sidecar as FV_API_TOKEN, and navigates to the launch URL `/?token=...`; the
+// server trades that for an HttpOnly cookie and redirects the token out of
+// the URL.
 
 #![cfg_attr(
     all(not(debug_assertions), target_os = "windows"),
@@ -31,6 +38,19 @@ const DEFAULT_PORT: u16 = 8000;
 
 fn app_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
+}
+
+/// A fresh 256-bit API token, hex-encoded (URL- and cookie-safe as-is, and
+/// well inside the server's 32+ character `FV_API_TOKEN` rule).
+fn new_api_token() -> std::io::Result<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// The launch URL: the app's root carrying the API token as `token=`.
+fn launch_url(base: &str, token: &str) -> String {
+    format!("{}/?token={token}", base.trim_end_matches('/'))
 }
 
 /// True iff nothing currently holds 127.0.0.1:`port` (bind-probe; the
@@ -68,7 +88,7 @@ const SIDECAR_EXE: &str = "fv-server.exe";
 #[cfg(not(target_os = "windows"))]
 const SIDECAR_EXE: &str = "fv-server";
 
-fn spawn_server(repo: &PathBuf, port: u16) -> std::io::Result<Child> {
+fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child> {
     // Passing --port explicitly pins the server to the port this shell will
     // navigate to. Without it, a busy default port makes the fv CLI fall
     // back to an ephemeral port of ITS OWN choosing — one this shell can't
@@ -85,6 +105,7 @@ fn spawn_server(repo: &PathBuf, port: u16) -> std::io::Result<Child> {
                 if cand.is_file() {
                     let mut cmd = Command::new(&cand);
                     cmd.args(["--no-browser", "--no-auto-shutdown", "--port", &port_arg]);
+                    cmd.env("FV_API_TOKEN", token);
                     hide_console(&mut cmd);
                     return cmd.spawn();
                 }
@@ -107,7 +128,8 @@ fn spawn_server(repo: &PathBuf, port: u16) -> std::io::Result<Child> {
         "--port",
         &port_arg,
     ])
-    .current_dir(repo);
+    .current_dir(repo)
+    .env("FV_API_TOKEN", token);
     hide_console(&mut cmd);
     cmd.spawn()
 }
@@ -240,30 +262,27 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let repo = repo_root();
-            // a dev/leftover FermiViewer server may already own the default
-            // port — reuse it. If a foreign app holds it instead (typically
-            // the sibling quantized, which shares the 8000 default), fall
-            // back to a free ephemeral port rather than timing out.
-            let already = wait_for_health(Duration::from_millis(800), DEFAULT_PORT);
-            let (port, child) = if already {
-                (DEFAULT_PORT, None)
-            } else if port_is_free(DEFAULT_PORT) {
-                (DEFAULT_PORT, Some(spawn_server(&repo, DEFAULT_PORT)?))
+            // Whatever holds a busy default port (a foreign app, or another
+            // FermiViewer whose API token we cannot know) is left alone: fall
+            // back to a free ephemeral port.
+            let token = new_api_token()?;
+            let port = if port_is_free(DEFAULT_PORT) {
+                DEFAULT_PORT
             } else {
-                let fallback = pick_free_port().unwrap_or(DEFAULT_PORT);
-                (fallback, Some(spawn_server(&repo, fallback)?))
+                pick_free_port().unwrap_or(DEFAULT_PORT)
             };
-            app.manage(ServerProc(Mutex::new(child)));
+            let child = spawn_server(&repo, port, &token)?;
+            app.manage(ServerProc(Mutex::new(Some(child))));
 
             // The window is already showing the bundled splash. Wait for
             // the server off the UI thread, then navigate to the live app
             // (or surface a clear error if it never comes up).
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                let ok = already || wait_for_health(Duration::from_secs(60), port);
+                let ok = wait_for_health(Duration::from_secs(60), port);
                 if let Some(win) = handle.get_webview_window("main") {
                     if ok {
-                        if let Ok(url) = app_url(port).parse() {
+                        if let Ok(url) = launch_url(&app_url(port), &token).parse() {
                             let _ = win.navigate(url);
                         }
                     } else {
@@ -310,6 +329,27 @@ mod tests {
     fn app_url_formats_default_and_fallback_ports() {
         assert_eq!(app_url(DEFAULT_PORT), "http://127.0.0.1:8000");
         assert_eq!(app_url(49321), "http://127.0.0.1:49321");
+    }
+
+    #[test]
+    fn launch_url_carries_the_token() {
+        assert_eq!(
+            launch_url(&app_url(DEFAULT_PORT), "ab12"),
+            "http://127.0.0.1:8000/?token=ab12"
+        );
+        assert_eq!(
+            launch_url("http://127.0.0.1:8000/", "ab12"),
+            "http://127.0.0.1:8000/?token=ab12"
+        );
+    }
+
+    #[test]
+    fn api_tokens_are_long_hex_and_fresh() {
+        let a = new_api_token().expect("token");
+        let b = new_api_token().expect("token");
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
     }
 
     #[test]
