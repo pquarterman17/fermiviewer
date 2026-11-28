@@ -34,7 +34,7 @@ export function recentImagesEntry(store: MenuCtx["store"]): Entry {
   if (!recents.length) return {
       label: "Recent Images",
       disabled: true,
-      disabledReason: "No images have been opened yet",
+      disabledReason: "No recently opened files",
     };
   return {
     label: "Recent Images",
