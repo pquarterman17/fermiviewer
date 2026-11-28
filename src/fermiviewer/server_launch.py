@@ -22,6 +22,7 @@ without a circular-import error, and so tests that monkeypatch
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -64,6 +65,28 @@ def _announce_launch(base: str, url: str, *, no_browser: bool, print_url: bool) 
         )
 
 
+VITE_PORT = 5173
+
+
+def _watch_vite(vite: Any, dead: threading.Event) -> None:
+    """Say so, once, if Vite exits on its own -- most often because
+    ``strictPort`` refused a busy 5173. The bootstrap URL is only ever opened
+    while Vite is up, so the token cannot be handed to another process."""
+
+    def watch() -> None:
+        code = vite.wait()
+        if isinstance(code, int) and code != 0:
+            dead.set()
+            print(
+                f"Vite exited with status {code} -- the dev UI is not running. "
+                f"If port {VITE_PORT} is busy, close the program using it and "
+                "relaunch `fv --dev`; the browser was not opened.",
+                file=sys.stderr,
+            )
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def _exit_on_bad_token() -> None:
     """A set but invalid ``FV_API_TOKEN`` is a clean one-line error and exit
     status 2 when about to serve, not a ValueError traceback."""
@@ -78,10 +101,18 @@ def _exit_on_bad_token() -> None:
         raise SystemExit(2) from None
 
 
-def _open_browser_later(url: str, delay: float = 0.8) -> None:
+def _open_browser_later(
+    url: str, delay: float = 0.8, proceed: Callable[[], bool] | None = None
+) -> None:
     """Fixed-delay browser open — used only for the dev path, where the
-    target is the Vite server (no /api/health to poll)."""
-    timer = threading.Timer(delay, _open_launch, [url])
+    target is the Vite server (no /api/health to poll). ``proceed`` is asked
+    when the timer fires; False (Vite died) opens nothing."""
+
+    def fire(target: str) -> None:
+        if proceed is None or proceed():
+            _open_launch(target)
+
+    timer = threading.Timer(delay, fire, [url])
     timer.daemon = True  # don't keep the process alive on Ctrl+C in --dev
     timer.start()
 
@@ -227,7 +258,7 @@ def _run_dev(*, print_url: bool = False) -> None:
     # that inherits the environment, not our arguments.
     from fermiviewer.security import DEV_VITE_PORT_ENV
 
-    os.environ[DEV_VITE_PORT_ENV] = "5173"
+    os.environ[DEV_VITE_PORT_ENV] = str(VITE_PORT)
     # Per-launch API token, exported (not just held) so the reloader
     # subprocess builds its app with the SAME token the browser's cookie holds.
     # Vite serves the index here, so the browser opens the dev-only bootstrap
@@ -235,11 +266,13 @@ def _run_dev(*, print_url: bool = False) -> None:
     # Vite origin and sends the page on to "/".
     token = ensure_launch_token()
     vite = subprocess.Popen([npm, "run", "dev"], cwd=frontend)
-    bootstrap = launch_url("http://localhost:5173", token, DEV_BOOTSTRAP_PATH)
+    vite_dead = threading.Event()
+    _watch_vite(vite, vite_dead)
+    bootstrap = launch_url(f"http://localhost:{VITE_PORT}", token, DEV_BOOTSTRAP_PATH)
     print(f"FermiViewer dev UI -> {redact(bootstrap)}")
     if print_url:
         print(f"  launch URL (contains the API token -- sensitive): {bootstrap}")
-    _open_browser_later(bootstrap, delay=2.0)
+    _open_browser_later(bootstrap, delay=2.0, proceed=lambda: not vite_dead.is_set())
     try:
         uvicorn.run(
             "fermiviewer.server:app",

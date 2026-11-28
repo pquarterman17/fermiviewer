@@ -86,7 +86,6 @@ def test_open_browser_later_uses_daemon_timer(monkeypatch) -> None:
 
     assert len(made) == 1
     assert made[0].delay == 1.25
-    assert made[0].callback is server_launch._open_launch
     assert made[0].args == ["http://example.test"]
     assert made[0].daemon is True
     assert made[0].started is True
@@ -184,7 +183,7 @@ def test_run_dev_terminates_vite_when_backend_stops(monkeypatch, capsys) -> None
         def terminate(self) -> None:
             calls["terminated"] = True
 
-        def wait(self, timeout) -> None:
+        def wait(self, timeout=None) -> None:
             calls["wait_timeout"] = timeout
 
     def fake_popen(command, cwd):
@@ -196,7 +195,7 @@ def test_run_dev_terminates_vite_when_backend_stops(monkeypatch, capsys) -> None
     monkeypatch.setattr(
         server_launch,
         "_open_browser_later",
-        lambda url, delay: calls.update(browser=(url, delay)),
+        lambda url, delay, proceed=None: calls.update(browser=(url, delay)),
     )
     monkeypatch.setattr(
         uvicorn, "run", lambda *args, **kwargs: calls.update(uvicorn=(args, kwargs))
@@ -231,13 +230,69 @@ def test_run_dev_reloader_gets_the_redacting_log_config(monkeypatch) -> None:
 
     class FakeProcess:
         def terminate(self) -> None: ...
-        def wait(self, timeout) -> None: ...
+        def wait(self, timeout=None) -> None: ...
 
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProcess())
-    monkeypatch.setattr(server_launch, "_open_browser_later", lambda url, delay: None)
+    monkeypatch.setattr(server_launch, "_open_browser_later", lambda url, delay, proceed=None: None)
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(k))
     server._run_dev()
     config = seen["log_config"]
     assert isinstance(config, dict)
     assert "filters" in config
     assert pickle.loads(pickle.dumps(config)) == config
+
+
+def test_vite_config_refuses_to_move_ports() -> None:
+    """Vite silently hopping 5173 -> 5174 would send the bootstrap token to
+    whatever program holds 5173."""
+    import re
+
+    text = (pathlib.Path(__file__).resolve().parents[1] / "frontend" / "vite.config.ts").read_text()
+    assert re.search(r"^\s*strictPort:\s*true,", text, flags=re.MULTILINE)
+
+
+def test_watch_vite_reports_a_failed_start(capsys) -> None:
+    import threading
+
+    class Dead:
+        def wait(self) -> int:
+            return 1
+
+    dead = threading.Event()
+    server_launch._watch_vite(Dead(), dead)
+    assert dead.wait(timeout=5)
+    err = capsys.readouterr().err
+    assert "5173" in err and "not opened" in err
+
+
+def test_watch_vite_ignores_a_clean_stop() -> None:
+    import threading
+
+    class Stopped:
+        def wait(self) -> int:
+            return 0
+
+    dead = threading.Event()
+    server_launch._watch_vite(Stopped(), dead)
+    assert not dead.wait(timeout=0.2)
+
+
+def test_browser_is_not_opened_once_vite_died(monkeypatch) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr(server_launch, "_open_launch", opened.append)
+    made = []
+
+    class ImmediateTimer:
+        def __init__(self, delay, fn, args) -> None:
+            made.append((fn, args))
+            self.daemon = False
+
+        def start(self) -> None:
+            fn, args = made[-1]
+            fn(*args)
+
+    monkeypatch.setattr(server_launch.threading, "Timer", ImmediateTimer)
+    server_launch._open_browser_later("http://x/?token=t", delay=0, proceed=lambda: False)
+    assert opened == []
+    server_launch._open_browser_later("http://x/?token=t", delay=0, proceed=lambda: True)
+    assert opened == ["http://x/?token=t"]

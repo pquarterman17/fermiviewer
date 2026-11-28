@@ -106,10 +106,10 @@ def test_dev_print_url_flag(monkeypatch, capsys) -> None:
 
     class P:
         def terminate(self) -> None: ...
-        def wait(self, timeout) -> None: ...
+        def wait(self, timeout=None) -> None: ...
 
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: P())
-    monkeypatch.setattr(server_launch, "_open_browser_later", lambda url, delay: None)
+    monkeypatch.setattr(server_launch, "_open_browser_later", lambda url, delay, proceed=None: None)
     monkeypatch.setattr(uvicorn, "run", lambda *a, **k: None)
     server_launch._run_dev(print_url=True)
     assert f"token={TOKEN}" in capsys.readouterr().out

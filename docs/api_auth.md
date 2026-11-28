@@ -98,7 +98,11 @@ http://localhost:5173/api/auth/bootstrap?token=...
 Vite proxies it to the backend, which checks the token, sets the cookie (it
 lands on the Vite origin) and sends the browser on to `/`. The route exists
 only when `FV_DEV_VITE_PORT` is set, which only `fv --dev` does; elsewhere it
-is an ordinary 401. The token is exported as `FV_API_TOKEN` before uvicorn
+is an ordinary 401. Vite runs with `server.strictPort: true`: if 5173 is busy
+it exits with an error instead of moving to 5174, because the bootstrap URL
+(and so the token) targets exactly 5173 and must never reach another process
+there. `fv --dev` watches Vite, prints a clear message when it exits non-zero,
+and does not open the browser. The token is exported as `FV_API_TOKEN` before uvicorn
 starts, so the `--reload` subprocess keeps the token the browser holds.
 
 ### Logs never carry the token

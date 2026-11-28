@@ -25,6 +25,10 @@ export default defineConfig({
     },
   },
   server: {
+    // Never fall back to 5174 when 5173 is busy: the launcher hands the
+    // bootstrap URL (and so the API token) to exactly this port, so a silent
+    // move would give the token to whatever process holds 5173.
+    strictPort: true,
     proxy: {
       "/api": {
         target: "http://127.0.0.1:8000",
