@@ -3,11 +3,52 @@
 // them announce themselves, and because typing an exact energy range is the
 // only precise way to frame a specific line.
 
-import { useEffect, useState } from "react";
-
+import { useCommitDraft } from "../../hooks/useCommitDraft";
 import { panBy, zoomBy, clampRange, type XRange } from "../../lib/spectrum/zoomRange";
 
 const STEP = 1.6;
+
+/** One edge of the view range. The text is a commit-on-Enter/blur draft that
+ *  starts from the shown value (no mount-effect copy, so no empty first frame),
+ *  so "1." is never clamped out from under the user mid-keystroke. */
+function ZoomEdgeInput({
+  index,
+  range,
+  bounds,
+  minSpan,
+  onChange,
+}: {
+  index: 0 | 1;
+  range: XRange;
+  bounds: XRange;
+  minSpan: number;
+  onChange: (range: XRange | null) => void;
+}) {
+  const committed = range[index].toFixed(3);
+  const { text, inputProps } = useCommitDraft(committed, (draft) => {
+    const n = Number(draft);
+    if (draft.trim() === "" || !Number.isFinite(n)) return null;
+    const next: XRange = index === 0 ? [n, range[1]] : [range[0], n];
+    if (next[0] === next[1]) return null;
+    const clamped = clampRange(next, bounds, minSpan);
+    if (!clamped) return null;
+    onChange(clamped);
+    return clamped[index].toFixed(3);
+  });
+  return (
+    <input
+      type="number"
+      step={0.05}
+      className="fvd-eds-zoom-input"
+      value={text}
+      aria-label={index === 0 ? "View energy low" : "View energy high"}
+      onFocus={inputProps.onFocus}
+      onBlur={inputProps.onBlur}
+      onKeyDown={inputProps.onKeyDown}
+      onChange={(event) => inputProps.onChange(event.target.value)}
+    />
+  );
+}
 
 export default function EdsSpectrumZoomBar({
   range,
@@ -28,49 +69,13 @@ export default function EdsSpectrumZoomBar({
   onChange: (range: XRange | null) => void;
 }) {
   const [lo, hi] = range ?? bounds;
-  // Drafts let the user finish typing "1.2" without "1." being committed and
-  // clamped out from under them mid-keystroke.
-  const [draft, setDraft] = useState<[string, string]>(["", ""]);
-  useEffect(() => {
-    setDraft([lo.toFixed(3), hi.toFixed(3)]);
-  }, [lo, hi]);
-
-  const commit = (next: [string, string]) => {
-    const a = Number(next[0]);
-    const b = Number(next[1]);
-    if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) {
-      setDraft([lo.toFixed(3), hi.toFixed(3)]);
-      return;
-    }
-    onChange(clampRange([a, b], bounds, minSpan));
-  };
-
-  const edit = (index: 0 | 1, value: string) => {
-    const next: [string, string] = [...draft] as [string, string];
-    next[index] = value;
-    setDraft(next);
-  };
-
   const zoomed = range !== null;
 
   return (
     <div className="fvd-eds-zoombar">
       <span className="k">View</span>
-      {([0, 1] as const).map((index) => (
-        <input
-          key={index}
-          type="number"
-          step={0.05}
-          className="fvd-eds-zoom-input"
-          value={draft[index]}
-          aria-label={index === 0 ? "View energy low" : "View energy high"}
-          onChange={(event) => edit(index, event.target.value)}
-          onBlur={() => commit(draft)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit(draft);
-          }}
-        />
-      ))}
+      <ZoomEdgeInput index={0} range={[lo, hi]} bounds={bounds} minSpan={minSpan} onChange={onChange} />
+      <ZoomEdgeInput index={1} range={[lo, hi]} bounds={bounds} minSpan={minSpan} onChange={onChange} />
       <span className="k">{unit}</span>
       <div className="fvd-eds-zoom-buttons">
         {usefulRange !== undefined && (

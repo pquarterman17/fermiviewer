@@ -34,6 +34,7 @@ import {
   SIZES,
   SWATCHES,
 } from "./measurePanelUtils";
+import NumField from "./NumField";
 import TiltCorrectionCard from "./TiltCorrectionCard";
 import { useCollapsedGroups } from "./useCollapsedGroups";
 
@@ -175,14 +176,14 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
       <span className="fvd-profile-opts-label">Profile options</span>
       <div className="fvd-slider-row">
         <span className="k">Width (px)</span>
-        <input
-          type="number"
+        <NumField
           min={1}
           max={99}
+          width={52}
           value={profileWidth}
-          style={{ width: 52 }}
           title="Perpendicular averaging width for profile captures"
-          onChange={(e) => setProfileWidth(Number(e.target.value) || 1)}
+          validate={(v) => (v >= 1 && v <= 99 ? null : "Width must be 1–99 px")}
+          onCommit={(v) => setProfileWidth(v)}
         />
       </div>
       <div className="fvd-slider-row">
