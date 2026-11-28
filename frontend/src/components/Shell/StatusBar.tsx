@@ -26,7 +26,9 @@ export default function StatusBar() {
 
   return (
     <footer className="fvd-statusbar">
-      <span>{status}</span>
+      <span role="status" aria-live="polite">
+        {status}
+      </span>
       <span className="grow" />
       {captureMode !== "none" && (
         <span className="fvd-capture-hint">

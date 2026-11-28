@@ -92,4 +92,15 @@ describe("ExportDialog caption (WS4c)", () => {
         .disabled,
     ).toBe(true);
   });
+
+  it("keeps an edited caption when the backdrop is clicked", () => {
+    render(<ExportDialog />);
+    fireEvent.change(
+      screen.getByPlaceholderText("e.g. Fig 1 · 80 kx · HAADF"),
+      { target: { value: "Fig 1" } },
+    );
+    fireEvent.mouseDown(screen.getByRole("dialog").parentElement!);
+    expect(state.setExportOpen).not.toHaveBeenCalled();
+    expect(screen.getByText("Discard your changes?")).toBeVisible();
+  });
 });
