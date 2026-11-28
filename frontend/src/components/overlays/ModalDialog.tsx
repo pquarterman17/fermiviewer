@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import { MODAL_BACKDROP } from "../../styles/zLayers";
+import { DiscardBar, useDiscardGuard } from "./DiscardGuard";
 
 const FOCUSABLE = [
   "button:not([disabled])",
@@ -50,6 +51,9 @@ interface ModalDialogProps {
   className: string;
   onClose: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /** Ask before an edited dialog is dismissed by backdrop click or Escape.
+   *  A dialog that saves as you go has nothing to discard and passes false. */
+  guardDiscard?: boolean;
   style?: React.CSSProperties;
 }
 
@@ -60,8 +64,10 @@ export default function ModalDialog({
   className,
   onClose,
   onKeyDown,
+  guardDiscard = true,
   style,
 }: ModalDialogProps) {
+  const guard = useDiscardGuard(onClose, guardDiscard);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
 
@@ -94,7 +100,9 @@ export default function ModalDialog({
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      onClose();
+      // Escape on the question answers it (Keep editing).
+      if (guard.asking) guard.keepEditing();
+      else guard.dismiss();
       return;
     }
     if (event.key !== "Tab") return;
@@ -122,7 +130,7 @@ export default function ModalDialog({
   };
 
   const handleBackdrop = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) onClose();
+    if (event.target === event.currentTarget) guard.dismiss();
   };
 
   return (
@@ -140,8 +148,12 @@ export default function ModalDialog({
         aria-label={ariaLabel}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
+        {...guard.editProps}
       >
         {children}
+        {guard.asking && (
+          <DiscardBar onKeep={guard.keepEditing} onDiscard={onClose} />
+        )}
       </div>
     </div>
   );
