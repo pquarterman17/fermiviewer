@@ -10,7 +10,9 @@ import ToolWindowResizeHandles from "./ToolWindowResizeHandles";
 import {
   MIN_HEIGHT,
   MIN_WIDTH,
+  MENUBAR_HEIGHT,
   clampSize,
+  clampToolWindowPos,
   type Box,
 } from "./toolWindowGeometry";
 import { useToolWindowOpener } from "./useToolWindowOpener";
@@ -43,6 +45,12 @@ function savedSize(
   } catch {
     return fallback;
   }
+}
+
+/** Bottom edge of the app's menu bar, so a window is never parked under it. */
+function menuBarBottom(): number {
+  const bottom = document.querySelector(".fvd-menubar")?.getBoundingClientRect().bottom;
+  return bottom && bottom > 0 ? Math.ceil(bottom) : MENUBAR_HEIGHT;
 }
 
 function rememberSize(key: string, size: ToolSize): void {
@@ -105,10 +113,23 @@ export default function ToolWindow({
   // viewport that has since shrunk.
   useEffect(() => {
     const onViewport = () => {
+      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      // the window may now hang off a smaller viewport: pull its title bar back
+      const { x: cx, y: cy } = originRef.current;
+      const pos = clampToolWindowPos(
+        { x: cx, y: cy },
+        sizeRef.current.width,
+        viewport,
+        menuBarBottom(),
+      );
+      if (pos.x !== cx || pos.y !== cy) {
+        originRef.current = pos;
+        moveTool(kind, pos.x, pos.y);
+      }
       const next = clampSize(
         sizeRef.current,
         originRef.current,
-        { width: window.innerWidth, height: window.innerHeight },
+        viewport,
       );
       if (next === sizeRef.current) return;
       sizeRef.current = next;
@@ -116,7 +137,7 @@ export default function ToolWindow({
     };
     window.addEventListener("resize", onViewport);
     return () => window.removeEventListener("resize", onViewport);
-  }, []);
+  }, [kind, moveTool]);
 
   const onResize = (box: Box) => {
     const next = { width: box.width, height: box.height };
@@ -156,11 +177,13 @@ export default function ToolWindow({
 
   const onTitleMove = (e: React.PointerEvent) => {
     if (!dragRef.current) return;
-    moveTool(
-      kind,
-      Math.max(0, e.clientX - dragRef.current.dx),
-      Math.max(0, e.clientY - dragRef.current.dy),
+    const pos = clampToolWindowPos(
+      { x: e.clientX - dragRef.current.dx, y: e.clientY - dragRef.current.dy },
+      sizeRef.current.width,
+      { width: window.innerWidth, height: window.innerHeight },
+      menuBarBottom(),
     );
+    moveTool(kind, pos.x, pos.y);
   };
 
   const onTitleUp = (e: React.PointerEvent) => {

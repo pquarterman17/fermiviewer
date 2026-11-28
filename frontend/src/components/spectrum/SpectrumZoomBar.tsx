@@ -31,9 +31,10 @@ function ZoomEdgeInput({
     const next: XRange = index === 0 ? [n, range[1]] : [range[0], n];
     if (next[0] === next[1]) return null;
     const clamped = clampRange(next, bounds, minSpan);
-    if (!clamped) return null;
+    // clampRange returns null for a span covering the full bounds: that is the
+    // "reset zoom" request, not an invalid edit.
     onChange(clamped);
-    return clamped[index].toFixed(3);
+    return (clamped ?? bounds)[index].toFixed(3);
   });
   return (
     <input

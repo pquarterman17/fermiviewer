@@ -96,3 +96,18 @@ describe("ScaleBarCard length bounds", () => {
     expect(stored()).toBeNull();
   });
 });
+
+describe("ScaleBarCard empty length", () => {
+  it("clearing the box and tabbing away means auto, consistently", async () => {
+    const user = userEvent.setup();
+    useViewer.setState({ scaleBars: { img: { x: 0.02, y: 0.92, lengthPhys: 50 } as never } });
+    render(<ScaleBarCard />);
+    await user.click(screen.getByText("Scale Bar"));
+    expect((lengthField() as HTMLInputElement).value).toBe("50");
+    await user.clear(lengthField());
+    await user.tab();
+    expect(stored()).toBeNull();
+    expect((lengthField() as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("button", { name: "Auto" })).toHaveClass("active");
+  });
+});

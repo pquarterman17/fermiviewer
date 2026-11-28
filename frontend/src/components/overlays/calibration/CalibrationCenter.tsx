@@ -15,6 +15,7 @@ import {
   type ProfileKind,
 } from "../../../lib/api";
 import { useViewer } from "../../../store/viewer";
+import { useDialogGuard } from "../DiscardGuard";
 import ProfileDetail from "./ProfileDetail";
 import ProfileEditor from "./ProfileEditor";
 import ProfileLibrary from "./ProfileLibrary";
@@ -36,6 +37,7 @@ export default function CalibrationCenter({ onClose }: Props) {
   const activeId = useViewer((state) => state.activeId);
   const activeMeta = useViewer((state) => state.activeId ? state.images[state.activeId] : null);
   const setStatus = useViewer((state) => state.setStatus);
+  const guard = useDialogGuard();
   const [profiles, setProfiles] = useState<CalibrationProfile[]>([]);
   const [knownFields, setKnownFields] = useState(EMPTY_FIELDS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -102,6 +104,7 @@ export default function CalibrationCenter({ onClose }: Props) {
         setEditing(false);
         setCreating(false);
         setHistory(null);
+        guard.markClean(); // saved: the editor draft is no longer unsaved work
         return refresh(profile.id);
       })
       .catch((error: Error) => setStatus(`save profile: ${error.message}`))
@@ -178,7 +181,7 @@ export default function CalibrationCenter({ onClose }: Props) {
       <div className="fvd-cal-center-body">
         <ProfileLibrary profiles={filtered} selectedId={selectedId} activeProfiles={activeProfiles} query={query} kind={kind} loading={loading} onQuery={setQuery} onKind={setKind} onSelect={(profile) => { setSelectedId(profile.id); setEditing(false); setCreating(false); setHistory(null); }} onCreate={() => { setDraft(emptyProfile(kind === "all" ? "detector" : kind)); setCreating(true); setEditing(true); }} />
         {editing ? (
-          <ProfileEditor profile={selected} draft={draft} knownFields={knownFields} creating={creating} busy={busy} onChange={setDraft} onSave={save} onCancel={() => { setEditing(false); setCreating(false); }} />
+          <ProfileEditor profile={selected} draft={draft} knownFields={knownFields} creating={creating} busy={busy} onChange={setDraft} onSave={save} onCancel={() => { setEditing(false); setCreating(false); guard.markClean(); }} />
         ) : selected ? (
           <ProfileDetail
             profile={selected}

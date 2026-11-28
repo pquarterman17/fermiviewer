@@ -7,6 +7,10 @@ import { useCommitDraft } from "../../hooks/useCommitDraft";
 export default function NumField(props: {
   value: number | null;
   onCommit: (v: number) => void;
+  /** Map a valid typed value to the value the store will actually hold (a
+   *  clamp). The field then shows that value after commit, and a typed value
+   *  that normalizes to the current one is not committed at all. */
+  normalize?: (v: number) => number;
   step?: number;
   min?: number;
   max?: number;
@@ -15,13 +19,15 @@ export default function NumField(props: {
   /** problem with a typed value (not committed, field flagged), or null */
   validate?: (v: number) => string | null;
 }) {
-  const { value, onCommit, step, min, max, width, title, validate } = props;
+  const { value, onCommit, normalize, step, min, max, width, title, validate } = props;
   const committed = value == null ? "" : String(value);
   const { text, inputProps } = useCommitDraft(committed, (draft) => {
     const v = Number(draft);
     if (draft.trim() === "" || !Number.isFinite(v) || validate?.(v)) return null;
-    if (String(v) !== committed) onCommit(v);
-    return String(v);
+    const n = normalize ? normalize(v) : v;
+    if (!Number.isFinite(n)) return null;
+    if (String(n) !== committed) onCommit(n);
+    return String(n);
   });
   // Live validation while typing; nothing is written until Enter or blur.
   const typed = Number(text);
