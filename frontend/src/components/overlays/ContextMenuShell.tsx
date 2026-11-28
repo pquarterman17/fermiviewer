@@ -80,6 +80,21 @@ export default function ContextMenuShell({
     return () => document.removeEventListener("keydown", onKey, true);
   }, [returnFocus, opener]);
 
+  // Choosing an item closes the menu by unmounting the focused button, which
+  // drops focus to <body>. Remember the choice and hand focus back on unmount
+  // (Escape/Tab/backdrop keep their own focus handling).
+  const chosen = useRef(false);
+  const backRef = useRef<HTMLElement | null>(null);
+  backRef.current = returnFocus ?? opener;
+  useEffect(
+    () => () => {
+      if (!chosen.current) return;
+      const back = backRef.current;
+      if (back?.isConnected) back.focus();
+    },
+    [],
+  );
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Tab") {
       // APG: Tab closes the menu and the tab sequence carries on.
@@ -135,6 +150,14 @@ export default function ContextMenuShell({
         onPointerDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
+        onClick={(e) => {
+          const item = (e.target as HTMLElement).closest?.(
+            '[role="menuitem"], [role="menuitemcheckbox"]',
+          );
+          if (item && item.getAttribute("aria-disabled") !== "true") {
+            chosen.current = true;
+          }
+        }}
       >
         {children}
       </div>

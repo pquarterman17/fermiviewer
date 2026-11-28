@@ -5,6 +5,7 @@
 // the stage scale-bar menu, the measure overlay's right-click, the filmstrip.
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppHotkeys } from "../../hooks/useAppHotkeys";
@@ -184,5 +185,50 @@ describe("ContextMenuShell horizontal arrows", () => {
     fireEvent.keyDown(item, { key: "ArrowRight" });
     window.removeEventListener("keydown", seen);
     expect(seen).not.toHaveBeenCalled();
+  });
+});
+
+describe("choosing a menu item restores focus to the opener", () => {
+  it("scale-bar menu", () => {
+    const { container } = render(
+      <>
+        <button>Opener</button>
+      </>,
+    );
+    const opener = container.querySelector("button")!;
+    opener.focus();
+    function Host() {
+      const [open, setOpen] = useState(true);
+      return open ? <ScaleBarCtxMenu x={5} y={5} onClose={() => setOpen(false)} /> : null;
+    }
+    render(<Host />);
+    expect(document.activeElement).not.toBe(opener);
+    fireEvent.click(screen.getByRole("menuitem", { name: /Scale Bar/ }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(opener).toHaveFocus();
+  });
+
+  it("measure menu", () => {
+    useViewer.setState({ measures: { img1: [RING] }, selectedMeasure: null });
+    const opener = document.createElement("button");
+    document.body.appendChild(opener);
+    opener.focus();
+    const { container } = render(
+      <MeasureOverlay
+        imageId="img1"
+        pixelSize={null}
+        pixelUnit="px"
+        view={fitView(IMG, VP)}
+        img={IMG}
+        vp={VP}
+        pending={null}
+      />,
+    );
+    fireEvent.contextMenu(container.querySelector("polygon")!, { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menu")).toBeVisible();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(opener).toHaveFocus();
+    opener.remove();
   });
 });
