@@ -10,51 +10,9 @@ import { loadPrefs } from "../../lib/prefs";
 import { useStageInfo } from "../../store/stage";
 import { DEFAULT_DISPLAY, useViewer } from "../../store/viewer";
 import Card from "./Card";
+import NumField from "./NumField";
 
 const HIST_H = 80;
-
-/** Number input that only resyncs from props when not being edited, so
- *  typing isn't clobbered by the live store value it commits to. */
-function NumField(props: {
-  value: number | null;
-  onCommit: (v: number) => void;
-  step?: number;
-  title?: string;
-  /** problem with a typed value (not committed, field flagged), or null */
-  validate?: (v: number) => string | null;
-}) {
-  const { value, onCommit, step, title, validate } = props;
-  const [text, setText] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const focused = useRef(false);
-  useEffect(() => {
-    if (!focused.current) setText(value == null ? "" : String(value));
-  }, [value]);
-  return (
-    <input
-      type="number"
-      className={`fvd-numfield${err ? " invalid" : ""}`}
-      title={err ?? title}
-      aria-invalid={err ? true : undefined}
-      step={step}
-      value={text}
-      onFocus={() => (focused.current = true)}
-      onBlur={() => {
-        focused.current = false;
-        setErr(null);
-        setText(value == null ? "" : String(value));
-      }}
-      onChange={(e) => {
-        setText(e.target.value);
-        const v = Number(e.target.value);
-        if (e.target.value === "" || !Number.isFinite(v)) return setErr(null);
-        const problem = validate?.(v) ?? null;
-        setErr(problem);
-        if (!problem) onCommit(v);
-      }}
-    />
-  );
-}
 
 export default function AdjustPanel() {
   const activeId = useViewer((s) => s.activeId);
