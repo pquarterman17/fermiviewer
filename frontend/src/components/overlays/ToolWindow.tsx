@@ -5,9 +5,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { useViewer, type ToolKind } from "../../store/viewer";
 import { toolWindowZIndex } from "../../styles/zLayers";
-
-const MIN_WIDTH = 300;
-const MIN_HEIGHT = 240;
+import ToolWindowResizeHandles from "./ToolWindowResizeHandles";
+import {
+  MIN_HEIGHT,
+  MIN_WIDTH,
+  clampSize,
+  type Box,
+} from "./toolWindowGeometry";
+import { useToolWindowOpener } from "./useToolWindowOpener";
 
 interface ToolSize {
   width: number;
@@ -76,28 +81,75 @@ export default function ToolWindow({
   const moveTool = useViewer((s) => s.moveTool);
   const closeTool = useViewer((s) => s.closeTool);
   const focusTool = useViewer((s) => s.focusTool);
-  const [size, setSize] = useState<ToolSize>(() => savedSize(
-    layoutKey,
-    { width, height },
-    window.innerWidth - x - 8,
-    window.innerHeight - y - 8,
+  const [size, setSize] = useState<ToolSize>(() => clampSize(
+    savedSize(
+      layoutKey,
+      { width, height },
+      window.innerWidth - x - 8,
+      window.innerHeight - y - 8,
+    ),
+    { x, y },
+    { width: window.innerWidth, height: window.innerHeight },
   ));
   const sizeRef = useRef(size);
+  const restoreFocus = useToolWindowOpener();
+  const originRef = useRef({ x, y });
+  originRef.current = { x, y };
   const [collapsed, setCollapsed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const dragRef = useRef<{ dx: number; dy: number } | null>(null);
-  const resizeRef = useRef<{
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-  } | null>(null);
   const windowRef = useRef<HTMLDivElement>(null);
+
+  // A stored or default size must never leave the window hanging off a
+  // viewport that has since shrunk.
+  useEffect(() => {
+    const onViewport = () => {
+      const next = clampSize(
+        sizeRef.current,
+        originRef.current,
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      if (next === sizeRef.current) return;
+      sizeRef.current = next;
+      setSize(next);
+    };
+    window.addEventListener("resize", onViewport);
+    return () => window.removeEventListener("resize", onViewport);
+  }, []);
+
+  const onResize = (box: Box) => {
+    const next = { width: box.width, height: box.height };
+    sizeRef.current = next;
+    setSize(next);
+    if (box.x !== originRef.current.x || box.y !== originRef.current.y) {
+      moveTool(kind, box.x, box.y);
+    }
+  };
+
+  const onResizeEnd = () => {
+    const next = clampSize(sizeRef.current, originRef.current, {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
+    sizeRef.current = next;
+    setSize(next);
+    if (layoutKey) rememberSize(layoutKey, next);
+  };
 
   useEffect(() => {
     if (!expanded) return;
     const restore = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setExpanded(false);
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Escape belongs to a field being edited inside the tool, not to the frame.
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        windowRef.current?.contains(target) &&
+        target.closest("input, textarea, select, [contenteditable]")
+      ) {
+        return;
+      }
+      setExpanded(false);
     };
     window.addEventListener("keydown", restore);
     return () => window.removeEventListener("keydown", restore);
@@ -120,7 +172,7 @@ export default function ToolWindow({
 
   const onTitleUp = (e: React.PointerEvent) => {
     dragRef.current = null;
-    (e.target as Element).releasePointerCapture(e.pointerId);
+    (e.target as Element).releasePointerCapture?.(e.pointerId);
   };
 
   return (
@@ -132,6 +184,8 @@ export default function ToolWindow({
       style={expanded
         ? { top: 42, right: 8, bottom: 32, left: 8, zIndex: toolWindowZIndex(z) }
         : { left: x, top: y, zIndex: toolWindowZIndex(z), ...size }}
+      role="dialog"
+      aria-label={title}
       onMouseDown={() => focusTool(kind)}
     >
       <div
@@ -139,12 +193,17 @@ export default function ToolWindow({
         onPointerDown={onTitleDown}
         onPointerMove={onTitleMove}
         onPointerUp={onTitleUp}
+        onPointerCancel={onTitleUp}
       >
         <button
           className="fvd-tool-close"
           title="Close"
+          aria-label={`Close ${title}`}
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => closeTool(kind)}
+          onClick={() => {
+            restoreFocus();
+            closeTool(kind);
+          }}
         />
         <span>{title}</span>
         {workspaceControls && (
@@ -181,51 +240,16 @@ export default function ToolWindow({
         )}
       </div>
       <div className="fvd-tool-body" hidden={collapsed}>{children}</div>
-      {!collapsed && !expanded && <div
-        className="fvd-tool-resize"
-        role="separator"
-        aria-label={`Resize ${title} window`}
-        onPointerDown={(e) => {
-          const rect = windowRef.current?.getBoundingClientRect();
-          if (!rect) return;
-          resizeRef.current = {
-            x: e.clientX,
-            y: e.clientY,
-            width: rect.width,
-            height: rect.height,
-          };
-          e.currentTarget.setPointerCapture(e.pointerId);
-          e.stopPropagation();
-        }}
-        onPointerMove={(e) => {
-          if (!resizeRef.current) return;
-          const nextSize = {
-            width: Math.max(
-              MIN_WIDTH,
-              Math.min(
-              window.innerWidth - x - 8,
-              resizeRef.current.width + e.clientX - resizeRef.current.x,
-              ),
-            ),
-            height: Math.max(
-              MIN_HEIGHT,
-              Math.min(
-              window.innerHeight - y - 8,
-              resizeRef.current.height + e.clientY - resizeRef.current.y,
-              ),
-            ),
-          };
-          sizeRef.current = nextSize;
-          setSize(nextSize);
-        }}
-        onPointerUp={(e) => {
-          resizeRef.current = null;
-          e.currentTarget.releasePointerCapture(e.pointerId);
-          if (layoutKey) {
-            rememberSize(layoutKey, sizeRef.current);
-          }
-        }}
-      />}
+      {!collapsed && !expanded && (
+        <ToolWindowResizeHandles
+          title={title}
+          frame={windowRef}
+          x={x}
+          y={y}
+          onResize={onResize}
+          onEnd={onResizeEnd}
+        />
+      )}
     </div>
   );
 }
