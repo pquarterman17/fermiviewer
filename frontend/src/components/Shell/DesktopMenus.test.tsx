@@ -281,4 +281,70 @@ describe("DesktopMenus Alt+letter and F10", () => {
     expect(screen.getByRole("menuitem", { name: "File" })).toHaveFocus();
     expect(screen.queryByRole("menu")).toBeNull();
   });
+
+  it.each(["input", "textarea", "select"])(
+    "does not hijack Alt+letter or F10 while typing in a %s",
+    (tag) => {
+      render(
+        <>
+          <DesktopMenus menus={menus} />
+          {tag === "input" ? <input aria-label="field" /> : null}
+          {tag === "textarea" ? <textarea aria-label="field" /> : null}
+          {tag === "select" ? <select aria-label="field" /> : null}
+        </>,
+      );
+      const field = screen.getByLabelText("field");
+      field.focus();
+      const alt = new KeyboardEvent("keydown", { key: "f", altKey: true, bubbles: true, cancelable: true });
+      field.dispatchEvent(alt);
+      const f10 = new KeyboardEvent("keydown", { key: "F10", bubbles: true, cancelable: true });
+      field.dispatchEvent(f10);
+      expect(alt.defaultPrevented).toBe(false);
+      expect(f10.defaultPrevented).toBe(false);
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(field).toHaveFocus();
+    },
+  );
+
+  it("does not hijack Alt+letter inside a contentEditable", () => {
+    render(
+      <>
+        <DesktopMenus menus={menus} />
+        <div data-testid="ce" contentEditable suppressContentEditableWarning />
+      </>,
+    );
+    const ce = screen.getByTestId("ce");
+    // jsdom does not implement isContentEditable; mirror the browser getter.
+    Object.defineProperty(ce, "isContentEditable", { value: true });
+    fireEvent.keyDown(ce, { key: "f", altKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("matches Alt+letter by physical key on a non-Latin layout", async () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "а", code: "KeyF", altKey: true });
+    expect(await screen.findByRole("menu", { name: "File" })).toBeVisible();
+  });
+
+  it("ignores AltGr chords (AltGraph state or ctrl+alt)", () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", altKey: true, modifierAltGraph: true });
+    fireEvent.keyDown(window, { key: "ƒ", code: "KeyF", altKey: true, ctrlKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("ignores Alt+letter while a context menu is open", () => {
+    render(
+      <>
+        <DesktopMenus menus={menus} />
+        <div role="menu" aria-label="Context">
+          <button role="menuitem">Item</button>
+        </div>
+      </>,
+    );
+    const ev = new KeyboardEvent("keydown", { key: "f", altKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(screen.queryByRole("menu", { name: "File" })).toBeNull();
+  });
 });

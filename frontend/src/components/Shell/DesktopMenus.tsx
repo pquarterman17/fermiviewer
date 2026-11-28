@@ -182,14 +182,39 @@ export default function DesktopMenus({
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      // Typing in a field: Alt+letter / F10 are the field's (or the OS's).
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
+          t.isContentEditable)
+      )
+        return;
+      // A right-click menu elsewhere on the page owns the keyboard; opening a
+      // dropdown beside it would leave two menus open. (Our own dropdowns
+      // live inside the menubar root and are not counted.)
+      const root = rootRef.current;
+      const foreignMenu = Array.from(
+        document.querySelectorAll('[role="menu"]'),
+      ).some((m) => !root?.contains(m));
+      if (foreignMenu) return;
       if (e.key === "F10" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
         e.preventDefault();
         focusTopRef.current(topIndexRef.current);
         return;
       }
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (e.key.length !== 1) return;
-      const letter = e.key.toLowerCase();
+      // AltGr (reported as ctrl+alt on Windows, AltGraph state elsewhere)
+      // types characters; it is not a menu mnemonic.
+      if (e.getModifierState?.("AltGraph")) return;
+      // Latin letter from the key; on a non-Latin layout fall back to the
+      // physical key so Alt+F still opens File.
+      let letter: string | null = null;
+      if (/^[a-z]$/i.test(e.key)) letter = e.key.toLowerCase();
+      else if (/^Key[A-Z]$/.test(e.code ?? "")) letter = e.code.slice(3).toLowerCase();
+      if (letter == null) return;
       const all = namesRef.current;
       const hits = all.filter((n) => n.toLowerCase().startsWith(letter));
       if (hits.length === 0) return;
