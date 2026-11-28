@@ -281,9 +281,10 @@
 }
 
 /* constant-physical-scale lock toggle + readout (plan item 10) — top-left,
-   clear of FloatTools (top-centre) and the Minimap (top-right, top: 50px) */
+   stacked BELOW FloatTools (whose width spans most of the stage, so beside
+   it would hide buttons) and clear of the Minimap (top-right) */
 .fvd-scale-lock-chip {
-  top: 10px;
+  top: calc(var(--fvd-tools-bottom, 52px) + 8px);
   left: 10px;
   display: flex;
   align-items: center;
