@@ -7,7 +7,8 @@ import os
 import re
 import stat
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import pytest
 
@@ -19,7 +20,7 @@ URL = f"http://127.0.0.1:8000/?view=calc&token={TOKEN}"
 
 def _read_page(opened: list[str]) -> tuple[Path, str]:
     assert len(opened) == 1
-    path = Path(unquote(urlparse(opened[0]).path))
+    path = Path(url2pathname(urlparse(opened[0]).path))
     return path, path.read_text(encoding="utf-8")
 
 

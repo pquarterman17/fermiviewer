@@ -1,5 +1,6 @@
 """API smoke tests."""
 
+import os
 import subprocess
 import sys
 
@@ -40,7 +41,9 @@ def test_debug_report() -> None:
 def _run_fv(*args: str, token: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "fermiviewer.server", *args],
-        env={"FV_API_TOKEN": token, "PATH": ""},
+        # Inherit the environment: Windows needs SYSTEMROOT and friends to
+        # load asyncio's _overlapped; only the token is overridden.
+        env={**os.environ, "FV_API_TOKEN": token},
         capture_output=True,
         text=True,
         timeout=120,
