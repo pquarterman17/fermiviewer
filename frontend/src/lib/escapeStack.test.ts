@@ -91,4 +91,30 @@ describe("escapeStack", () => {
     esc();
     expect(tool).not.toHaveBeenCalled();
   });
+
+  it.each(["checkbox", "range", "radio", "button", "color", "file"])(
+    "lets Escape through from a focused input type=%s",
+    (type) => {
+      const input = document.createElement("input");
+      input.type = type;
+      document.body.appendChild(input);
+      const tool = vi.fn(() => true);
+      reg("tool", tool);
+      esc(input);
+      expect(tool).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["text", "search", "number", "email", "url", "tel", "password", "date", "time"])(
+    "still leaves Escape in input type=%s to the field",
+    (type) => {
+      const input = document.createElement("input");
+      input.type = type;
+      document.body.appendChild(input);
+      const tool = vi.fn(() => true);
+      reg("tool", tool);
+      esc(input);
+      expect(tool).not.toHaveBeenCalled();
+    },
+  );
 });

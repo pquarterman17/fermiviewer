@@ -49,12 +49,35 @@ const stack: Entry[] = [];
 let nextSeq = 0;
 let installed = false;
 
+// Input types that take typed text (Escape reverts the draft). A checkbox,
+// radio, range, button, colour or file input has nothing to revert, so Escape
+// must reach the ladder from them.
+const TEXT_INPUT = new Set([
+  "text",
+  "search",
+  "number",
+  "email",
+  "url",
+  "tel",
+  "password",
+  "date",
+  "datetime-local",
+  "month",
+  "week",
+  "time",
+]);
+
 function isEditing(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable ||
-      target.closest("input, textarea, select, [contenteditable='true']") != null)
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const field = target.closest(
+    "input, textarea, select, [contenteditable='true']",
   );
+  if (field == null) return false;
+  if (field instanceof HTMLInputElement) {
+    return TEXT_INPUT.has(field.type);
+  }
+  return true;
 }
 
 function innermostFirst(): Entry[] {
