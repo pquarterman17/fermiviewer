@@ -8,9 +8,31 @@ export const EDGE_GAP = 8;
 /** One arrow-key press on the focused resize grip, in CSS px. */
 export const KEY_RESIZE_STEP = 16;
 
+/** Largest size the stylesheet lets a tool window render at
+ *  (`.fvd-tool-window`: max-width calc(100vw - 16px), max-height
+ *  min(82vh, calc(100vh - 16px))). Stored sizes are capped to the same values,
+ *  or the window renders smaller than its state and edge drags drift. */
+export function maxToolWidth(viewport: Viewport): number {
+  return Math.max(MIN_WIDTH, viewport.width - 2 * EDGE_GAP);
+}
+export function maxToolHeight(viewport: Viewport): number {
+  return Math.max(
+    MIN_HEIGHT,
+    Math.min(0.82 * viewport.height, viewport.height - 2 * EDGE_GAP),
+  );
+}
+
 export type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
-export const RESIZE_EDGES: ResizeEdge[] = ["n", "s", "e", "w", "ne", "nw", "sw"];
+export const RESIZE_EDGES: ResizeEdge[] = [
+  "n",
+  "s",
+  "e",
+  "w",
+  "ne",
+  "nw",
+  "sw",
+];
 
 export interface Box {
   x: number;
@@ -35,22 +57,36 @@ export function resizeBox(
   viewport: Viewport,
 ): Box {
   const out = { ...start };
+  const capW = maxToolWidth(viewport);
+  const capH = maxToolHeight(viewport);
   if (edge.includes("e")) {
-    const room = Math.max(MIN_WIDTH, viewport.width - start.x - EDGE_GAP);
+    const room = Math.min(
+      capW,
+      Math.max(MIN_WIDTH, viewport.width - start.x - EDGE_GAP),
+    );
     out.width = Math.min(Math.max(MIN_WIDTH, start.width + dx), room);
   }
   if (edge.includes("w")) {
     const right = start.x + start.width;
-    out.width = Math.min(Math.max(MIN_WIDTH, start.width - dx), Math.max(MIN_WIDTH, right));
+    out.width = Math.min(
+      Math.max(MIN_WIDTH, start.width - dx),
+      Math.min(capW, Math.max(MIN_WIDTH, right)),
+    );
     out.x = right - out.width;
   }
   if (edge.includes("s")) {
-    const room = Math.max(MIN_HEIGHT, viewport.height - start.y - EDGE_GAP);
+    const room = Math.min(
+      capH,
+      Math.max(MIN_HEIGHT, viewport.height - start.y - EDGE_GAP),
+    );
     out.height = Math.min(Math.max(MIN_HEIGHT, start.height + dy), room);
   }
   if (edge.includes("n")) {
     const bottom = start.y + start.height;
-    out.height = Math.min(Math.max(MIN_HEIGHT, start.height - dy), Math.max(MIN_HEIGHT, bottom));
+    out.height = Math.min(
+      Math.max(MIN_HEIGHT, start.height - dy),
+      Math.min(capH, Math.max(MIN_HEIGHT, bottom)),
+    );
     out.y = bottom - out.height;
   }
   return out;
@@ -64,9 +100,18 @@ export function clampSize(
   viewport: Viewport,
 ): { width: number; height?: number } {
   if (!(viewport.width > 0 && viewport.height > 0)) return size;
-  const maxW = Math.max(MIN_WIDTH, viewport.width - origin.x - EDGE_GAP);
-  const maxH = Math.max(MIN_HEIGHT, viewport.height - origin.y - EDGE_GAP);
+  const maxW = Math.min(
+    maxToolWidth(viewport),
+    Math.max(MIN_WIDTH, viewport.width - origin.x - EDGE_GAP),
+  );
+  const maxH = Math.min(
+    maxToolHeight(viewport),
+    Math.max(MIN_HEIGHT, viewport.height - origin.y - EDGE_GAP),
+  );
   const width = Math.min(size.width, maxW);
-  const height = size.height === undefined ? undefined : Math.min(size.height, maxH);
-  return width === size.width && height === size.height ? size : { width, height };
+  const height =
+    size.height === undefined ? undefined : Math.min(size.height, maxH);
+  return width === size.width && height === size.height
+    ? size
+    : { width, height };
 }
