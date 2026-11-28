@@ -195,3 +195,33 @@ def test_route_applies_origin_guard() -> None:
     h = {"Host": "127.0.0.1:8000", "Origin": "http://localhost:9999"}
     assert client.put("/api/prefs", json={"slots": SLOTS}, headers=h).status_code == 403
     assert not prefs_store.prefs_path().exists()
+
+
+# ── bug fixes: GET lock, 503, key-level merge ───────────────────────────────
+
+
+def test_load_waits_for_the_lock_and_does_not_move_a_valid_file_aside(_cfg: Path) -> None:
+    """A GET racing a PUT must not see the writer's intermediate state as corrupt."""
+    import threading
+
+    _cfg.mkdir(parents=True, exist_ok=True)
+    path = _cfg / "prefs.json"
+    path.write_text("{half-written", encoding="utf-8")
+    result: list[prefs_store.LoadResult] = []
+    started = threading.Event()
+
+    def reader() -> None:
+        started.set()
+        result.append(prefs_store.load_prefs())
+
+    with prefs_store._LOCK:
+        t = threading.Thread(target=reader)
+        t.start()
+        started.wait(2)
+        t.join(0.3)
+        assert t.is_alive(), "load_prefs must block while a writer holds the lock"
+        path.write_text(json.dumps({"version": 1, "slots": SLOTS}), encoding="utf-8")
+    t.join(5)
+    assert result[0].slots == SLOTS
+    assert result[0].moved_aside is None
+    assert path.exists()

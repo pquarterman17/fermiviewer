@@ -116,18 +116,22 @@ def _valid_slots(raw: object) -> dict[str, dict[str, Any]] | None:
 def load_prefs(path: Path | None = None) -> LoadResult:
     """Read the prefs file. Missing -> empty. Corrupt -> moved aside, empty."""
     target = path if path is not None else prefs_path()
-    if not target.is_file():
-        return LoadResult({})
-    try:
-        raw = json.loads(target.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return LoadResult({}, _move_aside(target))
-    except OSError:
-        return LoadResult({})  # unreadable (permissions): keep it, start empty
-    slots = _valid_slots(raw)
-    if slots is None:
-        return LoadResult({}, _move_aside(target))
-    return LoadResult(slots)
+    # Under the store lock (re-entrant, so apply_update may call this): a reader
+    # must never judge a file "corrupt" while a writer is mid-replace and then
+    # move that writer's valid file aside.
+    with _LOCK:
+        if not target.is_file():
+            return LoadResult({})
+        try:
+            raw = json.loads(target.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return LoadResult({}, _move_aside(target))
+        except OSError:
+            return LoadResult({})  # unreadable (permissions): keep it, start empty
+        slots = _valid_slots(raw)
+        if slots is None:
+            return LoadResult({}, _move_aside(target))
+        return LoadResult(slots)
 
 
 def _serialize(slots: dict[str, dict[str, Any]]) -> str:
