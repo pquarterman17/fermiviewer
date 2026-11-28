@@ -222,7 +222,11 @@
    the pref is off, so the default toolbar is unchanged. */
 .fvd-float-tools--labels {
   flex-wrap: wrap;
-  max-width: min(96vw, 900px);
+  /* The toolbar is absolutely placed at left: 50%, so its shrink-to-fit
+     width is capped at half the stage and it wrapped to 3-4 rows. Size it
+     to its content instead, bounded by the stage. */
+  width: max-content;
+  max-width: min(calc(100% - 20px), 900px);
   justify-content: center;
 }
 

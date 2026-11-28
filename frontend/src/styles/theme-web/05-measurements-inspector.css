@@ -8,7 +8,8 @@
 }
 
 .fvd-capture-banner {
-  top: 48px;
+  /* below the floating toolbar's real extent (FloatTools publishes it) */
+  top: calc(var(--fvd-tools-bottom, 52px) + 8px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
