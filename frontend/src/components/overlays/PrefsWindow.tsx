@@ -275,6 +275,12 @@ export default function PrefsWindow() {
                 >
                   <Toggle checked={p.keepToolArmed} onChange={(v) => set("keepToolArmed", v)} />
                 </Row>
+                <Row
+                  label="Show toolbar labels"
+                  hint="text under each floating-toolbar icon"
+                >
+                  <Toggle checked={p.showToolbarLabels} onChange={(v) => set("showToolbarLabels", v)} />
+                </Row>
                 <Row label="Pixel-inspector grid" hint="odd N for the N×N value grid">
                   <Num value={p.inspectorGrid} min={3} max={15} step={2} onChange={(v) => set("inspectorGrid", v)} />
                 </Row>

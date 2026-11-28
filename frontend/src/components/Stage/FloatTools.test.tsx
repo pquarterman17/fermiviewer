@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { DEFAULTS, savePrefs } from "../../lib/prefs";
+
 import type { ImageMeta } from "../../lib/api";
 import { useStageInfo } from "../../store/stage";
 import { useViewer } from "../../store/viewer";
@@ -93,5 +95,22 @@ describe("FloatTools accessibility", () => {
       "Open loaded images in linked panes for visual comparison.",
     );
     expect(btn.parentElement).not.toHaveAttribute("data-tip");
+  });
+});
+
+describe("FloatTools text labels", () => {
+  it("adds no label markup by default", () => {
+    localStorage.clear();
+    const { container } = render(<FloatTools />);
+    expect(container.querySelector(".fvd-tool-label")).toBeNull();
+    expect(container.querySelector(".fvd-float-tools--labels")).toBeNull();
+  });
+
+  it("shows visible text labels when the pref is on; aria-label unchanged", () => {
+    savePrefs({ ...DEFAULTS, showToolbarLabels: true });
+    render(<FloatTools />);
+    const hand = screen.getByRole("button", { name: "Hand tool" });
+    expect(hand.querySelector(".fvd-tool-label")?.textContent).toBe("Hand tool");
+    expect(hand).toHaveAttribute("aria-label", "Hand tool");
   });
 });

@@ -218,6 +218,31 @@
   font-family: var(--font-ui);
 }
 
+/* Opt-in text labels (Preferences -> Show toolbar labels). Not applied when
+   the pref is off, so the default toolbar is unchanged. */
+.fvd-float-tools--labels {
+  flex-wrap: wrap;
+  max-width: min(96vw, 900px);
+  justify-content: center;
+}
+
+.fvd-float-tools--labels .fvd-tool-btn {
+  width: auto;
+  min-width: 52px;
+  height: auto;
+  padding: 3px 5px;
+  gap: 1px;
+  align-content: center;
+  justify-items: center;
+}
+
+.fvd-tool-label {
+  font-size: 10px;
+  line-height: 1.15;
+  max-width: 64px;
+  text-align: center;
+}
+
 .fvd-tool-btn:hover {
   background: var(--surface-3);
   color: var(--text);

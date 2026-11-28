@@ -41,6 +41,9 @@ export interface Prefs {
    *  completed capture instead of dropping back to the cursor. Off by
    *  default (one-shot). Read at use time via lib/toolArming.ts. */
   keepToolArmed: boolean;
+  /** Text labels under the floating-toolbar icons. Off by default; the
+   *  buttons' aria-labels are the same either way. */
+  showToolbarLabels: boolean;
   /** Pixel-inspector grid dimension, odd. */
   inspectorGrid: number;
 
@@ -114,6 +117,7 @@ export const DEFAULTS: Prefs = {
   toolsLayout: "cards",
   minimap: true,
   keepToolArmed: false,
+  showToolbarLabels: false,
   inspectorGrid: 7,
   overlayColor: "#ffffff",
   overlaySize: "L",
