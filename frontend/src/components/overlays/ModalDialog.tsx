@@ -7,9 +7,14 @@ import {
   type ReactNode,
 } from "react";
 
+import { currentMenuOrigin, focusMenuOrStage } from "../../lib/dialogFocus";
 import { useEscapeLayer } from "../../lib/escapeStack";
 import { MODAL_BACKDROP } from "../../styles/zLayers";
-import { DialogGuardProvider, DiscardBar, useDiscardGuard } from "./DiscardGuard";
+import {
+  DialogGuardProvider,
+  DiscardBar,
+  useDiscardGuard,
+} from "./DiscardGuard";
 
 const FOCUSABLE = [
   "button:not([disabled])",
@@ -31,11 +36,7 @@ function isVisible(el: HTMLElement): boolean {
   // to be looked for explicitly. Deliberately avoids offsetParent: it is null
   // for position:fixed subtrees and always null in jsdom, which has no layout.
   if (getComputedStyle(el).visibility !== "visible") return false;
-  for (
-    let node: HTMLElement | null = el;
-    node;
-    node = node.parentElement
-  ) {
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
     if (getComputedStyle(node).display === "none") return false;
   }
   return true;
@@ -72,7 +73,10 @@ export default function ModalDialog({
 }: ModalDialogProps) {
   const guard = useDiscardGuard(onClose, guardDiscard);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const guardApi = useMemo(() => ({ markClean: guard.markClean }), [guard.markClean]);
+  const guardApi = useMemo(
+    () => ({ markClean: guard.markClean }),
+    [guard.markClean],
+  );
   // Escape is an explicit cancel: it closes without asking. With the
   // "Discard your changes?" bar showing it means Keep editing. Registered on
   // the modal layer so one Escape reaches only this dialog, wherever focus is.
@@ -83,8 +87,11 @@ export default function ModalDialog({
   };
   useEscapeLayer("modal", escape);
   const previousFocus = useRef<HTMLElement | null>(null);
+  const openedFromMenu = useRef<string | null>(null);
 
   useEffect(() => {
+    openedFromMenu.current = currentMenuOrigin();
+    const dialogNode = dialogRef.current;
     previousFocus.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -101,8 +108,22 @@ export default function ModalDialog({
       // Only restore to a node that is still in the document and rendered;
       // focus() on a detached element silently drops focus to <body>.
       const previous = previousFocus.current;
-      if (previous && previous.isConnected && isVisible(previous)) {
+      if (
+        previous &&
+        previous !== document.body &&
+        previous.isConnected &&
+        isVisible(previous)
+      ) {
         previous.focus();
+      } else if (
+        !document.activeElement ||
+        document.activeElement === document.body ||
+        !document.activeElement.isConnected ||
+        dialogNode?.contains(document.activeElement)
+      ) {
+        // the opener is gone (a menu entry leaves with its dropdown): land on
+        // that menu's bar button, or the main stage, not <body>
+        focusMenuOrStage(openedFromMenu.current);
       }
     };
   }, []);
