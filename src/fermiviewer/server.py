@@ -307,6 +307,7 @@ def __getattr__(name: str) -> FastAPI:
 # working unchanged.
 from fermiviewer.server_launch import (  # noqa: E402 — re-export
     _announce_launch,
+    _build_parser,
     _exit_on_bad_token,
     _open_browser_later,  # noqa: F401
     _open_when_healthy,
@@ -316,90 +317,13 @@ from fermiviewer.server_launch import (  # noqa: E402 — re-export
 
 
 def main() -> None:
-    import argparse
     import os
 
     import uvicorn
 
     from fermiviewer import launch
 
-    parser = argparse.ArgumentParser(
-        prog="fermiviewer", description="FermiViewer — EM image analysis"
-    )
-    parser.add_argument(
-        "dir",
-        nargs="?",
-        default=None,
-        help="folder to default the in-app Open dialog to "
-        "(default: the directory you launched from)",
-    )
-    parser.add_argument(
-        "--dev",
-        action="store_true",
-        help="run Vite dev server (HMR) alongside a reloading backend",
-    )
-    parser.add_argument(
-        "--no-browser",
-        action="store_true",
-        help="do not open the browser automatically",
-    )
-    parser.add_argument(
-        "--print-url",
-        action="store_true",
-        help="print the full launch URL, which CONTAINS THE API TOKEN, for "
-        "headless/SSH use (the browser is otherwise opened without it ever "
-        "reaching argv or stdout). Treat the output as a secret",
-    )
-    parser.add_argument(
-        "--no-auto-shutdown",
-        action="store_true",
-        help="keep the server running after the last tab closes",
-    )
-    parser.add_argument(
-        "--parent-pid",
-        type=int,
-        default=None,
-        metavar="PID",
-        help="exit gracefully when process PID dies (the Tauri shell passes "
-        "its own pid so a crashed shell cannot orphan the sidecar)",
-    )
-    parser.add_argument(
-        "--desktop",
-        action="store_true",
-        help="run as a desktop app in a native window (pywebview)",
-    )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=None,
-        help="bind port (default 8000). Given explicitly, the port is "
-        "pinned — it is never floated to a fallback, even if busy (the "
-        "Tauri/Start-Menu shell relies on this to spawn the headless "
-        "sidecar on a port it already chose and knows to poll).",
-    )
-    parser.add_argument(
-        "--script",
-        metavar="RECIPE",
-        help="run RECIPE (.fvbatch.json preset export, or a bare "
-        "{'steps': [...]} recipe) headlessly over the given inputs, "
-        "then exit — no server, no browser. The 'dir' positional above "
-        "and 'inputs' below are both taken as inputs in this mode "
-        "(files, directories, or glob patterns); see --out",
-    )
-    parser.add_argument(
-        "inputs",
-        nargs="*",
-        default=[],
-        help="with --script: additional files/directories/glob patterns "
-        "to process (ignored otherwise)",
-    )
-    parser.add_argument(
-        "--out",
-        default="fv-script-out",
-        metavar="DIR",
-        help="with --script: output directory for derived images (TIFF), "
-        "value tables (CSV/JSON), and provenance (default: ./fv-script-out)",
-    )
+    parser = _build_parser()
     args = parser.parse_args()
 
     if args.script:
