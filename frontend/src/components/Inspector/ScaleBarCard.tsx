@@ -114,7 +114,7 @@ export default function ScaleBarCard() {
   // a bar can't usefully be longer than the image's field of view
   const fov = (meta.shape[1] ?? meta.shape[0]) * meta.pixel_size;
   /** Why a typed length (already in image calibration units) is refused, or
-   *  null. Empty is not an error: it leaves the stored length alone. */
+   *  null. Empty is not an error: it means "auto" (see store). */
   const lengthProblem = (str: string, phys: number): string | null => {
     if (str.trim() === "") return null;
     if (!Number.isFinite(phys) || phys <= 0) {
@@ -130,7 +130,13 @@ export default function ScaleBarCard() {
   const store = (str: string, phys: number) => {
     const problem = lengthProblem(str, phys);
     setLengthErr(problem);
-    if (problem || str.trim() === "") return;
+    if (problem) return;
+    if (str.trim() === "") {
+      // an empty box reads "auto" (placeholder, and how auto is seeded), so
+      // committing it must mean auto rather than leave a hidden custom length
+      if (current != null) setScaleBar(activeId, { lengthPhys: null });
+      return;
+    }
     appliedRef.current = phys;
     setScaleBar(activeId, { lengthPhys: phys });
   };
