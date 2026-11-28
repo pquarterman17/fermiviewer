@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch/PR supersedes the older run; cancel it
+# rather than let both burn runner minutes. Pushes to main never cancel.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   backend:
     runs-on: ${{ matrix.os }}
@@ -25,6 +31,8 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - name: Sync deps
         run: uv sync --group dev
       # Lint + type-check ONCE, pinned to 3.13: matches local dev, and the
@@ -50,7 +58,7 @@ jobs:
         # number runs lower and is not the right basis for this gate either
         # way. The gate stays pinned at 82 with headroom for normal churn —
         # do not raise it from a local coverage reading.
-        run: uv run pytest -v --cov=fermiviewer --cov-report=term-missing --cov-fail-under=82
+        run: uv run pytest -v -n auto --cov=fermiviewer --cov-report=term-missing --cov-fail-under=82
 
   frontend:
     runs-on: ubuntu-latest
@@ -64,6 +72,8 @@ jobs:
           # single source of truth: .nvmrc at the repo root (volta pins the
           # exact patch in frontend/package.json; engines there must agree)
           node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Install
         run: npm ci
       - name: Unit tests (vitest)
