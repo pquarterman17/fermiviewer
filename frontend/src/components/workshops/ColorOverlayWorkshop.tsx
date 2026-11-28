@@ -34,7 +34,6 @@ export default function ColorOverlayWorkshop() {
       })),
     );
     // key encodes the selection; images are read fresh via getState
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
   if (channels.length < 2) {

@@ -369,7 +369,6 @@ export default function SpectrumPlot({
       u.destroy();
       plotRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec, label, height, logScale, overlays]);
 
   // Apply an externally-driven view (zoom bar, pinned region, wheel). A change
