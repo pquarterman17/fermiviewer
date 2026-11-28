@@ -13,7 +13,11 @@ commit list.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
-## [0.12.0] - 2026-11-28
+## [0.12.1] - 2026-11-28
+
+First published build of these changes: v0.12.0 was tagged, but its release
+build failed its own smoke test (which did not yet send the new API token),
+so nothing was published under that version.
 
 Security hardening, keyboard and dialog fixes, and preferences that survive
 port changes. Ported from the sibling app quantized.
