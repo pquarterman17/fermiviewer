@@ -8,6 +8,7 @@ import { useEffect, type RefObject } from "react";
 import type { StageHandle } from "../components/Stage/Stage";
 import { autoWindow } from "../lib/display";
 import { loadPrefs } from "../lib/prefs";
+import { registerEscape } from "../lib/escapeStack";
 import { renameSingleImage } from "../lib/rename";
 import { useStageInfo } from "../store/stage";
 import { undoLabel, useViewer, type CaptureMode } from "../store/viewer";
@@ -28,6 +29,47 @@ export interface AppHotkeysCtx {
 // ── keyboard map (handoff §9) ──
 export function useAppHotkeys(ctx: AppHotkeysCtx): void {
   const { stageRef } = ctx;
+  // One Escape closes ONE layer, innermost first (lib/escapeStack): the
+  // shortcuts sheet and radial menu, then the armed tool, then compare mode,
+  // then the selection. A palette or a backdrop dialog owns the key itself.
+  useEffect(() => {
+    const free = () =>
+      !useViewer.getState().cmdk &&
+      document.querySelector('[role="dialog"][aria-modal="true"]') == null;
+    const offs = [
+      registerEscape("overlay", () => {
+        const s = useViewer.getState();
+        if (!free() || !s.shorts) return false;
+        s.setShorts(false);
+        return true;
+      }),
+      registerEscape("overlay", () => {
+        const s = useViewer.getState();
+        if (!free() || !s.radial) return false;
+        s.setRadial(null);
+        return true;
+      }),
+      registerEscape("tool", () => {
+        const s = useViewer.getState();
+        if (!free() || s.captureMode === "none") return false;
+        s.setCaptureMode("none");
+        return true;
+      }),
+      registerEscape("compare", () => {
+        const s = useViewer.getState();
+        if (!free() || !s.compareSet) return false;
+        s.exitCompare();
+        return true;
+      }),
+      registerEscape("selection", () => {
+        const s = useViewer.getState();
+        if (!free() || s.selectedMulti.length === 0) return false;
+        s.setSelectedMulti([]);
+        return true;
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // A focused control (filmstrip card, workshop canvas, tab strip) that
@@ -252,13 +294,6 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
               for (const id of ids) await s.closeImage(id);
             })().catch((err: Error) => s.setStatus(err.message));
           }
-          break;
-        case "Escape":
-          if (s.compareSet) s.exitCompare();
-          s.setCaptureMode("none");
-          s.setShorts(false);
-          s.setRadial(null);
-          s.setSelectedMulti([]);
           break;
         // Arrows cycle through the open files (not pan the image — panning
         // is mouse-drag / the pan tool). ←/↑ previous, →/↓ next; wraps.

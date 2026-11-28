@@ -246,3 +246,39 @@ describe("DesktopMenus keyboard navigation", () => {
     expect(screen.queryByRole("menu", { name: "Edit" })).toBeNull();
   });
 });
+
+describe("DesktopMenus Alt+letter and F10", () => {
+  it("Alt+F opens File and focuses its first entry", async () => {
+    render(<DesktopMenus menus={menus} />);
+    const event = new KeyboardEvent("keydown", { key: "f", altKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(await screen.findByRole("menu", { name: "File" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Open" })).toHaveFocus());
+  });
+
+  it("Alt+E switches to Edit, and Alt plus an unknown letter does nothing", async () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "f", altKey: true });
+    fireEvent.keyDown(window, { key: "e", altKey: true });
+    expect(await screen.findByRole("menu", { name: "Edit" })).toBeVisible();
+    expect(screen.queryByRole("menu", { name: "File" })).toBeNull();
+    const other = new KeyboardEvent("keydown", { key: "q", altKey: true, bubbles: true, cancelable: true });
+    window.dispatchEvent(other);
+    expect(other.defaultPrevented).toBe(false);
+  });
+
+  it("ignores Alt chords that also hold Ctrl, Meta or Shift", () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "f", altKey: true, ctrlKey: true });
+    fireEvent.keyDown(window, { key: "f", altKey: true, shiftKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("F10 focuses the menu bar without opening a menu", () => {
+    render(<DesktopMenus menus={menus} />);
+    fireEvent.keyDown(window, { key: "F10" });
+    expect(screen.getByRole("menuitem", { name: "File" })).toHaveFocus();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});

@@ -1,9 +1,10 @@
 // Discard guard for ModalDialog (ported from quantized #1187). A dialog counts
 // as "edited" after any input or change event inside its root, so every dialog
 // gets the rule with no per-dialog wiring and a dialog with no inputs is never
-// edited. A dismissal (backdrop mousedown, Escape) of an edited dialog shows an
+// edited. A backdrop mousedown on an edited dialog shows an
 // inline "Discard your changes?" bar instead of closing; an unedited dialog
-// still closes silently. The bar is inline rather than a shared confirm dialog
+// still closes silently. Escape is an explicit cancel and never asks (it closes
+// directly, or answers the bar with Keep editing; see ModalDialog). The bar is inline rather than a shared confirm dialog
 // so its buttons read "Keep editing" / "Discard", not a generic "Cancel".
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -16,7 +17,7 @@ export function useDiscardGuard(onClose: () => void, enabled: boolean) {
     edited.current = true;
   }, []);
 
-  /** A dismissal: close when clean, otherwise ask first. */
+  /** A backdrop dismissal: close when clean, otherwise ask first. */
   const dismiss = useCallback(() => {
     if (enabled && edited.current) {
       setAsking(true);
