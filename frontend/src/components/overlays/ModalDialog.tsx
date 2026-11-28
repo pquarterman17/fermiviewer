@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useEscapeLayer } from "../../lib/escapeStack";
 import { MODAL_BACKDROP } from "../../styles/zLayers";
 import { DiscardBar, useDiscardGuard } from "./DiscardGuard";
 
@@ -51,8 +52,9 @@ interface ModalDialogProps {
   className: string;
   onClose: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
-  /** Ask before an edited dialog is dismissed by backdrop click or Escape.
-   *  A dialog that saves as you go has nothing to discard and passes false. */
+  /** Ask before an edited dialog is dismissed by a backdrop click. Escape is an
+   *  explicit cancel and never asks. A dialog that saves as you go has nothing
+   *  to discard and passes false. */
   guardDiscard?: boolean;
   style?: React.CSSProperties;
 }
@@ -69,6 +71,15 @@ export default function ModalDialog({
 }: ModalDialogProps) {
   const guard = useDiscardGuard(onClose, guardDiscard);
   const dialogRef = useRef<HTMLDivElement>(null);
+  // Escape is an explicit cancel: it closes without asking. With the
+  // "Discard your changes?" bar showing it means Keep editing. Registered on
+  // the modal layer so one Escape reaches only this dialog, wherever focus is.
+  const escape = () => {
+    if (guard.asking) guard.keepEditing();
+    else onClose();
+    return true;
+  };
+  useEscapeLayer("modal", escape);
   const previousFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -100,9 +111,7 @@ export default function ModalDialog({
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      // Escape on the question answers it (Keep editing).
-      if (guard.asking) guard.keepEditing();
-      else guard.dismiss();
+      escape();
       return;
     }
     if (event.key !== "Tab") return;
