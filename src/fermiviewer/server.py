@@ -77,6 +77,19 @@ def _request_shutdown() -> None:
         os._exit(0)
 
 
+def _start_parent_watch(pid: int | None) -> None:
+    """--parent-pid: shut down gracefully when the launching shell dies."""
+    if pid is None:
+        return
+    from fermiviewer.parent_watch import watch_parent
+
+    def parent_gone() -> None:
+        print("parent process exited — shutting down")
+        _request_shutdown()
+
+    watch_parent(pid, parent_gone)
+
+
 def _frontend_dist() -> Path | None:
     """frontend/dist — repo layout in dev, bundled data when frozen
     (PyInstaller sidecar packs the SPA under <bundle>/frontend/dist),
@@ -309,6 +322,14 @@ def main() -> None:
         help="keep the server running after the last tab closes",
     )
     parser.add_argument(
+        "--parent-pid",
+        type=int,
+        default=None,
+        metavar="PID",
+        help="exit gracefully when process PID dies (the Tauri shell passes "
+        "its own pid so a crashed shell cannot orphan the sidecar)",
+    )
+    parser.add_argument(
         "--desktop",
         action="store_true",
         help="run as a desktop app in a native window (pywebview)",
@@ -431,6 +452,7 @@ def main() -> None:
     _auto_shutdown = dist is not None and not args.no_auto_shutdown
     server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
     _server = server
+    _start_parent_watch(args.parent_pid)
     _serve_until_interrupted(server, sock)
 
 
