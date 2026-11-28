@@ -165,6 +165,42 @@ export default function DesktopMenus({
     entry.action();
   };
 
+  // Alt+letter opens the menu that starts with the letter (repeat cycles
+  // between menus sharing it); F10 moves focus to the bar. A modal dialog
+  // withholds both, as it does the other global shortcuts.
+  const namesRef = useRef(names);
+  namesRef.current = names;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const openMenuRef = useRef(openMenu);
+  openMenuRef.current = openMenu;
+  const focusTopRef = useRef(focusTop);
+  focusTopRef.current = focusTop;
+  const topIndexRef = useRef(topIndex);
+  topIndexRef.current = topIndex;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (e.key === "F10" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        focusTopRef.current(topIndexRef.current);
+        return;
+      }
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key.length !== 1) return;
+      const letter = e.key.toLowerCase();
+      const all = namesRef.current;
+      const hits = all.filter((n) => n.toLowerCase().startsWith(letter));
+      if (hits.length === 0) return;
+      const at = hits.indexOf(openRef.current ?? "");
+      e.preventDefault();
+      openMenuRef.current(hits[(at + 1) % hits.length], true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <div className="fvd-desktop-menus" role="menubar" ref={rootRef}>
       {Object.entries(menus).map(([name, entries]) => {
