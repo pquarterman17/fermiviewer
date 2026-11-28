@@ -6,7 +6,7 @@
 // A commented provenance header records image name and edge count.
 
 import type { EelsQuantResult } from "./api";
-import { csvBlob } from "./csvCell";
+import { csvBlob, csvCommentText, csvTextCell } from "./csvCell";
 
 // ── numeric formatter ─────────────────────────────────────────────────
 
@@ -42,13 +42,13 @@ export function eelsQuantToCsv(
   const n = r.elements.length;
   const lines: string[] = [
     "# fermiviewer EELS quantification export",
-    `# image: ${ctx.imageName}`,
+    `# image: ${csvCommentText(ctx.imageName)}`,
     `# n_edges: ${n}`,
     "element,atomic_percent,atomic_percent_error,intensity,sigma",
   ];
   for (let i = 0; i < n; i++) {
     lines.push(
-      `${r.elements[i]},${num(r.atomic_percent[i])},${num(r.atomic_percent_error?.[i] ?? Number.NaN)},${num(r.intensity[i])},${num(r.sigma[i])}`,
+      `${csvTextCell(r.elements[i])},${num(r.atomic_percent[i])},${num(r.atomic_percent_error?.[i] ?? Number.NaN)},${num(r.intensity[i])},${num(r.sigma[i])}`,
     );
   }
   return lines.join("\n") + "\n";

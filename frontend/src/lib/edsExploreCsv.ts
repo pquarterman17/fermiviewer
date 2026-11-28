@@ -1,6 +1,7 @@
 // Pure CSV serializers for the EDS Spectrum-Image explorer's exports.
 // Kept out of the component so the formatting is unit-testable and the
 // explorer stays under the 500-line module ceiling.
+import { csvCommentText, csvTextCell } from "./csvCell";
 import type { EdsElementMapResult, Spectrum } from "./api";
 import type { IntegrationRegion } from "./spectrum/regions";
 
@@ -9,7 +10,7 @@ import type { IntegrationRegion } from "./spectrum/regions";
 export function elementMapCsv(m: EdsElementMapResult): string {
   const header =
     `# EDS element map ${m.e_lo.toFixed(3)}-${m.e_hi.toFixed(3)} keV ` +
-    `(${m.bg} bg)\n`;
+    `(${csvCommentText(m.bg)} bg)\n`;
   const rows = m.map
     .map((row) => row.map((v) => v.toFixed(4)).join(","))
     .join("\n");
@@ -19,7 +20,7 @@ export function elementMapCsv(m: EdsElementMapResult): string {
 /** Displayed spectrum → CSV: `energy_<units>,counts` header then one
  *  energy/counts pair per line. */
 export function spectrumCsv(s: Spectrum): string {
-  const header = `energy_${s.units},counts\n`;
+  const header = `${csvTextCell(`energy_${s.units}`)},counts\n`;
   const rows = s.energy
     .map((e, i) => `${e.toFixed(6)},${s.counts[i].toFixed(6)}`)
     .join("\n");
@@ -38,17 +39,17 @@ export function integrationRegionsCsv(regions: IntegrationRegion[]): string {
     regions
       .map((r) =>
         [
-          r.label,
+          csvTextCell(r.label),
           r.eLo.toFixed(4),
           r.eHi.toFixed(4),
-          r.bg,
+          csvTextCell(r.bg),
           r.channels,
           r.gross.toFixed(4),
           r.background.toFixed(4),
           r.net.toFixed(4),
           r.sigma.toFixed(4),
           r.fraction.toFixed(6),
-          `"${r.source.replace(/"/g, '""')}"`,
+          csvTextCell(r.source),
         ].join(","),
       )
       .join("\n")

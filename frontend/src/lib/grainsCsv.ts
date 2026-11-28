@@ -9,7 +9,7 @@
 
 import type { GrainResult } from "./api";
 import { renderUrl } from "./api";
-import { csvBlob } from "./csvCell";
+import { csvBlob, csvCommentText, csvTextCell } from "./csvCell";
 
 // ── numeric formatter (matches profileCsv.ts convention) ─────────────
 
@@ -35,8 +35,8 @@ export interface GrainsCsvContext {
 export function grainsToCsv(r: GrainResult, ctx: GrainsCsvContext): string {
   const lines: string[] = [
     "# fermiviewer grain export",
-    `# image: ${ctx.imageName}`,
-    `# method: ${ctx.method}`,
+    `# image: ${csvCommentText(ctx.imageName)}`,
+    `# method: ${csvCommentText(ctx.method)}`,
     `# n_grains: ${r.n_grains}`,
     `# mean_diameter_px: ${num(r.mean_diameter_px)}`,
     `# n_triple_junctions: ${r.n_triple_junctions}`,
@@ -50,7 +50,9 @@ export function grainsToCsv(r: GrainResult, ctx: GrainsCsvContext): string {
   const opt = (v: number | null | undefined) => (v == null ? "" : num(v));
   lines.push(
     "grain_id,area_px,perimeter_crofton_px,eccentricity" +
-      (heights ? `,height_${r.height_unit},volume_${r.volume_unit}` : ""),
+      (heights
+        ? `,${csvTextCell(`height_${r.height_unit}`)},${csvTextCell(`volume_${r.volume_unit}`)}`
+        : ""),
   );
   const n = r.areas_px.length;
   for (let i = 0; i < n; i++) {

@@ -5,7 +5,7 @@
 // analysis, params, timestamp) for methods-section reproducibility; CSV keeps
 // the commented `#`-header convention used by the original eelsQuantCsv.
 
-import { csvBlob, csvTextCell } from "./csvCell";
+import { csvBlob, csvCommentText, csvTextCell } from "./csvCell";
 
 export type Cell = string | number | null | undefined;
 
@@ -37,11 +37,13 @@ function csvField(s: string): string {
 function provenanceLines(meta: ResultMeta | undefined): string[] {
   if (!meta) return [];
   const out: string[] = ["# fermiviewer results export"];
-  if (meta.analysis) out.push(`# analysis: ${meta.analysis}`);
-  if (meta.imageName) out.push(`# image: ${meta.imageName}`);
+  if (meta.analysis) out.push(`# analysis: ${csvCommentText(meta.analysis)}`);
+  if (meta.imageName) out.push(`# image: ${csvCommentText(meta.imageName)}`);
   out.push(`# exported: ${meta.timestamp ?? new Date().toISOString()}`);
   for (const [k, v] of Object.entries(meta.params ?? {})) {
-    out.push(`# ${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
+    out.push(
+      `# ${csvCommentText(k)}: ${csvCommentText(typeof v === "object" ? JSON.stringify(v) : String(v))}`,
+    );
   }
   return out;
 }

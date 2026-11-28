@@ -20,6 +20,13 @@ export function csvTextCell(text: string): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** Text for a `# key: value` provenance line: CR/LF (and other line
+ *  separators) collapse to a space, so a name read from an imported file can
+ *  not end the comment and start a data row of its own. */
+export function csvCommentText(text: string): string {
+  return text.replace(/[\r\n\u0085\u2028\u2029]+/g, " ");
+}
+
 /** `text` with a UTF-8 BOM in front when it holds a non-ASCII character, so
  *  Excel on Windows reads Å/⁻¹/µ right (the twin of csv_safe.with_excel_bom).
  *  ASCII stays byte-identical; a BOM already there is not doubled. */
