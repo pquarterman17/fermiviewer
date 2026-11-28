@@ -343,6 +343,16 @@ export default function AdjustPanel() {
                   ? null
                   : "Minimum must be below the maximum"
               }
+              // the data range bounds the window: typing 12 on 336–866 holds
+              // 336, shows 336, and writes nothing (no no-op history step)
+              normalize={(v) =>
+                Number(
+                  toReal(
+                    Math.min(toNorm(v, raster), display.hi - 1 / 255),
+                    raster,
+                  ).toPrecision(6),
+                )
+              }
               onCommit={(v) =>
                 setDisplay(activeId, {
                   lo: Math.min(toNorm(v, raster), display.hi - 1 / 255),
@@ -358,6 +368,14 @@ export default function AdjustPanel() {
                 v > toReal(display.lo, raster)
                   ? null
                   : "Maximum must be above the minimum"
+              }
+              normalize={(v) =>
+                Number(
+                  toReal(
+                    Math.max(toNorm(v, raster), display.lo + 1 / 255),
+                    raster,
+                  ).toPrecision(6),
+                )
               }
               onCommit={(v) =>
                 setDisplay(activeId, {
