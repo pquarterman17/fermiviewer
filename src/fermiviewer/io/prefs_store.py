@@ -55,6 +55,7 @@ __all__ = [
     "load_prefs",
     "prefs_path",
     "save_prefs",
+    "validate_merge",
     "validate_update",
 ]
 
@@ -116,18 +117,22 @@ def _valid_slots(raw: object) -> dict[str, dict[str, Any]] | None:
 def load_prefs(path: Path | None = None) -> LoadResult:
     """Read the prefs file. Missing -> empty. Corrupt -> moved aside, empty."""
     target = path if path is not None else prefs_path()
-    if not target.is_file():
-        return LoadResult({})
-    try:
-        raw = json.loads(target.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return LoadResult({}, _move_aside(target))
-    except OSError:
-        return LoadResult({})  # unreadable (permissions): keep it, start empty
-    slots = _valid_slots(raw)
-    if slots is None:
-        return LoadResult({}, _move_aside(target))
-    return LoadResult(slots)
+    # Under the store lock (re-entrant, so apply_update may call this): a reader
+    # must never judge a file "corrupt" while a writer is mid-replace and then
+    # move that writer's valid file aside.
+    with _LOCK:
+        if not target.is_file():
+            return LoadResult({})
+        try:
+            raw = json.loads(target.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return LoadResult({}, _move_aside(target))
+        except OSError:
+            return LoadResult({})  # unreadable (permissions): keep it, start empty
+        slots = _valid_slots(raw)
+        if slots is None:
+            return LoadResult({}, _move_aside(target))
+        return LoadResult(slots)
 
 
 def _serialize(slots: dict[str, dict[str, Any]]) -> str:
@@ -171,11 +176,39 @@ def validate_update(obj: object) -> dict[str, dict[str, Any] | None]:
     return out
 
 
-def apply_update(update: object, path: Path | None = None) -> dict[str, dict[str, Any]]:
+def validate_merge(obj: object) -> dict[str, dict[str, Any]]:
+    """A key-level merge is an object of ``slot name -> object of keys``; each
+    named key is set inside the slot, every other key is left alone."""
+    if not isinstance(obj, dict):
+        raise PrefsError("merge must be a JSON object of slot name to object")
+    if len(obj) > MAX_SLOTS:
+        raise PrefsError(f"at most {MAX_SLOTS} slots per update")
+    out: dict[str, dict[str, Any]] = {}
+    for key, value in obj.items():
+        if not isinstance(key, str) or not SLOT_KEY_RE.match(key):
+            raise PrefsError(f"invalid slot name {str(key)[:80]!r} (expected fv_<name>)")
+        if not isinstance(value, dict):
+            raise PrefsError(f"merge entry {key!r} must be a JSON object")
+        out[key] = value
+    return out
+
+
+def apply_update(
+    update: object,
+    path: Path | None = None,
+    *,
+    merge: object = None,
+) -> dict[str, dict[str, Any]]:
     """Validate ``update``, merge it into the file (``null`` deletes a slot) and
     write it. Returns the merged slots. Raises :class:`PrefsError` (nothing
-    written) on a bad update or one that would exceed the caps."""
-    clean = validate_update(update)
+    written) on a bad update or one that would exceed the caps.
+
+    ``update`` replaces whole slots. ``merge`` (``{slot: {key: value}}``) sets
+    just the named keys inside a slot, so a writer holding a stale copy of the
+    other keys (a second origin) cannot overwrite them. Both may be given;
+    ``update`` is applied first."""
+    clean: dict[str, dict[str, Any] | None] = {} if update is None else validate_update(update)
+    merges = {} if merge is None else validate_merge(merge)
     with _LOCK:
         slots = dict(load_prefs(path).slots)
         for key, value in clean.items():
@@ -183,6 +216,8 @@ def apply_update(update: object, path: Path | None = None) -> dict[str, dict[str
                 slots.pop(key, None)
             else:
                 slots[key] = value
+        for key, part in merges.items():
+            slots[key] = {**slots.get(key, {}), **part}
         if len(slots) > MAX_SLOTS:
             raise PrefsError(f"at most {MAX_SLOTS} slots in the prefs file")
         if len(_serialize(slots).encode("utf-8")) > MAX_PREFS_BYTES:

@@ -12,6 +12,7 @@ import {
 import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { computeMeasureStats } from "../../lib/measureStats";
 import { fuzzy } from "../../lib/fuzzy";
+import { beginProfileRequest } from "../../lib/profileRequest";
 import { refreshPersistedResults } from "../../lib/persistedResultActions";
 import { MEASURE_GROUPS, MEASURE_TOOLS, measureToolTitle } from "../../lib/measureTools";
 import {
@@ -107,12 +108,13 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
     if (m.kind === "profile") {
       const px = m.pts.map((p) => ({ x: p.x * img.w, y: p.y * img.h }));
       const lease = profileReq.begin();
+      const newest = beginProfileRequest(); // shared with the Stage's handle refresh
       measureProfile(activeId, px[0], px[1], m.width ?? 1, tilt, profileReduce)
         .then((r) => {
-          if (lease.isCurrent()) setProfile({ ...r, measureId: m.id });
+          if (lease.isCurrent() && newest()) setProfile({ ...r, measureId: m.id });
         })
         .catch((e: Error) => {
-          if (lease.isCurrent()) setStatus(e.message);
+          if (lease.isCurrent() && newest()) setStatus(e.message);
         });
     }
   };

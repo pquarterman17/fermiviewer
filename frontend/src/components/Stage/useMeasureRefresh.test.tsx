@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/api", () => api);
 
+import { beginProfileRequest } from "../../lib/profileRequest";
 import { useMeasureRefresh } from "./useMeasureRefresh";
 
 function deferred<T>() {
@@ -42,6 +43,20 @@ describe("useMeasureRefresh", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useViewer.setState({ activeId: "a" });
+  });
+
+  it("shares one latest-wins channel with profile requests started elsewhere (Inspector select)", async () => {
+    const refresh = deferred<object>();
+    api.measureProfile.mockReturnValueOnce(refresh.promise);
+    const { result } = renderHook(() => useMeasureRefresh(mk("a")));
+    result.current(line("m1")); // stage refresh starts first ...
+    const selectIsCurrent = beginProfileRequest(); // ... then an Inspector select starts
+    await act(async () => {
+      refresh.resolve({ tag: "refresh" });
+      await refresh.promise;
+    });
+    expect(selectIsCurrent()).toBe(true);
+    expect(setProfile).not.toHaveBeenCalled(); // the older refresh must not win
   });
 
   it("shows the newest profile when an older request resolves last", async () => {

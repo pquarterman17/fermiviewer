@@ -195,3 +195,94 @@ def test_route_applies_origin_guard() -> None:
     h = {"Host": "127.0.0.1:8000", "Origin": "http://localhost:9999"}
     assert client.put("/api/prefs", json={"slots": SLOTS}, headers=h).status_code == 403
     assert not prefs_store.prefs_path().exists()
+
+
+# ── bug fixes: GET lock, 503, key-level merge ───────────────────────────────
+
+
+def test_load_waits_for_the_lock_and_does_not_move_a_valid_file_aside(_cfg: Path) -> None:
+    """A GET racing a PUT must not see the writer's intermediate state as corrupt."""
+    import threading
+
+    _cfg.mkdir(parents=True, exist_ok=True)
+    path = _cfg / "prefs.json"
+    path.write_text("{half-written", encoding="utf-8")
+    result: list[prefs_store.LoadResult] = []
+    started = threading.Event()
+
+    def reader() -> None:
+        started.set()
+        result.append(prefs_store.load_prefs())
+
+    with prefs_store._LOCK:
+        t = threading.Thread(target=reader)
+        t.start()
+        started.wait(2)
+        t.join(0.3)
+        assert t.is_alive(), "load_prefs must block while a writer holds the lock"
+        path.write_text(json.dumps({"version": 1, "slots": SLOTS}), encoding="utf-8")
+    t.join(5)
+    assert result[0].slots == SLOTS
+    assert result[0].moved_aside is None
+    assert path.exists()
+
+
+def test_key_merge_touches_only_the_named_keys() -> None:
+    prefs_store.apply_update({"fv_prefs": {"accent": "teal", "density": "compact"}})
+    merged = prefs_store.apply_update(None, merge={"fv_prefs": {"theme": "light"}})
+    assert merged["fv_prefs"] == {"accent": "teal", "density": "compact", "theme": "light"}
+    merged = prefs_store.apply_update(None, merge={"fv_new": {"a": 1}})
+    assert merged["fv_new"] == {"a": 1}
+    assert merged["fv_prefs"]["theme"] == "light"
+
+
+@pytest.mark.parametrize(
+    "merge", [[1], {"prefs": {}}, {"fv_prefs": 3}, {"fv_prefs": None}, {"fv_prefs": [1]}]
+)
+def test_key_merge_refuses_bad_entries(merge: object) -> None:
+    with pytest.raises(prefs_store.PrefsError):
+        prefs_store.apply_update(None, merge=merge)
+    assert not prefs_store.prefs_path().exists()
+
+
+def test_route_merge_does_not_clobber_another_origins_keys() -> None:
+    client.put("/api/prefs", json={"slots": {"fv_prefs": {"accent": "teal", "theme": "dark"}}})
+    # a second origin only changed density; its stale accent/theme are never sent
+    r = client.put("/api/prefs", json={"merge": {"fv_prefs": {"density": "compact"}}})
+    assert r.status_code == 200
+    assert client.get("/api/prefs").json()["slots"]["fv_prefs"] == {
+        "accent": "teal",
+        "theme": "dark",
+        "density": "compact",
+    }
+
+
+def test_route_merge_with_invalid_entries_is_422_and_writes_nothing() -> None:
+    for body in ({"merge": {"fv_prefs": 3}}, {"merge": {"bad": {}}}, {"merge": [1]}):
+        assert client.put("/api/prefs", json=body).status_code == 422
+    assert not prefs_store.prefs_path().exists()
+
+
+def test_route_full_slot_put_still_replaces_the_slot() -> None:
+    client.put("/api/prefs", json={"slots": {"fv_prefs": {"a": 1, "b": 2}}})
+    client.put("/api/prefs", json={"slots": {"fv_prefs": {"a": 9}}})
+    assert client.get("/api/prefs").json()["slots"]["fv_prefs"] == {"a": 9}
+
+
+def test_route_invalid_slot_entries_are_422_not_dropped() -> None:
+    client.put("/api/prefs", json={"slots": {"fv_prefs": {"a": 1}}})
+    r = client.put("/api/prefs", json={"slots": {"fv_prefs": {"a": 2}, "bad key": {}}})
+    assert r.status_code == 422
+    assert client.get("/api/prefs").json()["slots"] == {"fv_prefs": {"a": 1}}
+
+
+def test_route_lock_timeout_is_503(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fermiviewer.storelock import StoreLockTimeoutError
+
+    def stuck(*a: object, **k: object) -> object:
+        raise StoreLockTimeoutError("peer holds the lock")
+
+    monkeypatch.setattr(prefs_store, "load_prefs", stuck)
+    assert client.get("/api/prefs").status_code == 503
+    monkeypatch.setattr(prefs_store, "apply_update", stuck)
+    assert client.put("/api/prefs", json={"slots": SLOTS}).status_code == 503

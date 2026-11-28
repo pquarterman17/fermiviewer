@@ -5,10 +5,14 @@ guards in ``server.py`` apply as to every ``/api`` route.
 
 - ``GET`` returns ``{"slots": {...}, "notice": str | null}``; ``notice`` says
   when a corrupt file was just moved aside.
-- ``PUT`` takes ``{"slots": {name: object | null}}`` and MERGES it (``null``
-  deletes one slot), so two browser tabs writing different slots never
-  clobber each other. A body that is not that shape, or larger than the cap,
-  is refused with 422 and nothing is written.
+- ``PUT`` takes ``{"slots": {name: object | null}}`` and MERGES it at slot
+  level (``null`` deletes one slot), so two browser tabs writing different
+  slots never clobber each other. ``{"merge": {name: {key: value}}}`` merges
+  at key level instead: only the named keys change, so an origin holding a
+  stale copy of the rest cannot overwrite another origin's changes. Both may
+  be sent together. A lock timeout is a 503 (``server.py`` handler).
+  A body that is not that shape, or larger than the cap, is refused with
+  422 and nothing is written.
 """
 
 from __future__ import annotations
@@ -34,12 +38,15 @@ _BODY_DOC: dict[str, Any] = {
             "application/json": {
                 "schema": {
                     "type": "object",
-                    "required": ["slots"],
                     "properties": {
                         "slots": {
                             "type": "object",
                             "additionalProperties": {"type": "object", "nullable": True},
-                        }
+                        },
+                        "merge": {
+                            "type": "object",
+                            "additionalProperties": {"type": "object"},
+                        },
                     },
                 }
             }
@@ -91,10 +98,16 @@ async def put_prefs(request: Request) -> PrefsResponse:
         body = json.loads(raw)
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise HTTPException(status_code=422, detail="prefs body is not JSON") from exc
-    if not isinstance(body, dict) or "slots" not in body:
-        raise HTTPException(status_code=422, detail='prefs body must be {"slots": {...}}')
+    if not isinstance(body, dict) or ("slots" not in body and "merge" not in body):
+        raise HTTPException(
+            status_code=422, detail='prefs body must be {"slots": {...}} or {"merge": {...}}'
+        )
     try:
-        slots = await run_in_threadpool(prefs_store.apply_update, body["slots"])
+        slots = await run_in_threadpool(
+            lambda: prefs_store.apply_update(
+                body.get("slots"), merge=body.get("merge")
+            )
+        )
     except prefs_store.PrefsError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except OSError as exc:

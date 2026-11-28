@@ -11,7 +11,7 @@ describe("pruneStoredViews", () => {
     localStorage.clear();
     const views = { a: view, b: view, gone: view };
     localStorage.setItem(VIEWS_KEY, JSON.stringify(views));
-    useViewer.setState({ views });
+    useViewer.setState({ views, images: {} });
   });
 
   it("drops views of images the session no longer has, in store and storage", () => {
@@ -32,5 +32,15 @@ describe("pruneStoredViews", () => {
   it("writes nothing when nothing is stale", () => {
     pruneStoredViews(["a", "b", "gone"]);
     expect(Object.keys(useViewer.getState().views)).toHaveLength(3);
+  });
+
+  it("keeps the view of an image opened while the listing was in flight", () => {
+    // `fresh` is not in the (older) listing snapshot, but is open in the store now
+    useViewer.setState({
+      views: { a: view, fresh: view, gone: view },
+      images: { fresh: { id: "fresh" } as never },
+    });
+    pruneStoredViews(["a"]);
+    expect(Object.keys(useViewer.getState().views).sort()).toEqual(["a", "fresh"]);
   });
 });

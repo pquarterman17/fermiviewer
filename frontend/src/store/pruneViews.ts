@@ -7,9 +7,12 @@ import { trySetItem } from "../lib/safeStorage";
 import { useViewer } from "./viewer";
 import { VIEWS_KEY } from "./viewerSession";
 
-export function pruneStoredViews(liveIds: readonly string[]): void {
-  const live = new Set(liveIds);
-  const views = useViewer.getState().views;
+/** `listedIds` is a snapshot from before the listing request returned, so
+ *  images opened while it was in flight are missing from it. The live set is
+ *  computed here, at prune time: the listing plus whatever the store holds now. */
+export function pruneStoredViews(listedIds: readonly string[]): void {
+  const { views, images } = useViewer.getState();
+  const live = new Set([...listedIds, ...Object.keys(images)]);
   const kept = Object.fromEntries(Object.entries(views).filter(([id]) => live.has(id)));
   if (Object.keys(kept).length === Object.keys(views).length) return;
   trySetItem(VIEWS_KEY, JSON.stringify(kept));

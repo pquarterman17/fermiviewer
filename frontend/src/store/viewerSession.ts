@@ -79,10 +79,10 @@ export function pref<T>(key: string, fallback: T): T {
  *  store actions so a change made in the inspector sticks across reloads). */
 export function writePref(key: string, value: unknown): void {
   try {
-    const p = JSON.parse(localStorage.getItem("fv_prefs") ?? "{}") as Record<
-      string,
-      unknown
-    >;
+    // Seed from the sanitized, defaults-filled prefs, never the raw blob: on a
+    // fresh origin the raw blob is empty and a one-key write would otherwise
+    // be a stub that looks like the user's whole preference set.
+    const p = loadPrefs() as unknown as Record<string, unknown>;
     localStorage.setItem("fv_prefs", JSON.stringify({ ...p, [key]: value }));
     notifyPrefsWritten();
   } catch {
