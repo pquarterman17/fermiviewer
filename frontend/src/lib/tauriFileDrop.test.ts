@@ -4,15 +4,19 @@
 // the installer build. Config-level guard (no Tauri runtime here); ported from
 // quantized. Also pins the NSIS hooks that stop a running sidecar on upgrade.
 
-import { existsSync, readFileSync } from "node:fs";
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+
+const confRaw = readFileSync("../src-tauri/tauri.conf.json", "utf8");
+const nshRaw = readFileSync("../src-tauri/nsis-hooks.nsh", "utf8");
 
 type TauriConf = {
   app: { windows: { label: string; dragDropEnabled?: boolean }[] };
   bundle: { windows?: { nsis?: { installerHooks?: string } } };
 };
 
-const conf = JSON.parse(readFileSync("../src-tauri/tauri.conf.json", "utf8")) as TauriConf;
+const conf = JSON.parse(confRaw) as TauriConf;
 
 describe("tauri window config", () => {
   it("lets the webview receive DOM file drops", () => {
@@ -25,9 +29,8 @@ describe("tauri NSIS installer hooks", () => {
   it("wires a hooks file that stops the sidecar before install and uninstall", () => {
     const rel = conf.bundle.windows?.nsis?.installerHooks;
     expect(rel).toBeTruthy();
-    const path = `../src-tauri/${rel}`;
-    expect(existsSync(path)).toBe(true);
-    const nsh = readFileSync(path, "utf8");
+    expect(rel).toBe("./nsis-hooks.nsh"); // the file imported above
+    const nsh = nshRaw;
     for (const macro of ["NSIS_HOOK_PREINSTALL", "NSIS_HOOK_PREUNINSTALL"]) {
       const body = nsh.split(`!macro ${macro}`)[1]?.split("!macroend")[0] ?? "";
       expect(body).toContain("taskkill /F /T /IM fv-server.exe");
