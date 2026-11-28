@@ -16,6 +16,7 @@ import {
   downloadCsv,
   eelsQuantToCsv,
 } from "../../../lib/eelsQuantCsv";
+import NumField from "../../Inspector/NumField";
 import { EdgeEditor, type EdgeRow } from "../EelsEdgeEditor";
 import { EelsFitResults, EelsQuantResults } from "../EelsResults";
 import { useEelsQuantMapJob } from "../useEelsQuantMapJob";
@@ -72,24 +73,24 @@ export default function EelsQuantifyPanel({
     <>
       <div className="fvd-ws-row">
         <span className="k">E₀ kV</span>
-        <input
-          type="number"
+        <NumField
           value={e0Kv}
           min={60}
           max={1000}
           step={10}
-          style={{ width: 52 }}
-          onChange={(e) => setE0Kv(Number(e.target.value) || 200)}
+          width={52}
+          validate={(v) => (v > 0 ? null : "E₀ must be positive")}
+          onCommit={setE0Kv}
         />
         <span className="k">β mrad</span>
-        <input
-          type="number"
+        <NumField
           value={betaMrad}
           min={1}
           max={100}
           step={1}
-          style={{ width: 44 }}
-          onChange={(e) => setBetaMrad(Number(e.target.value) || 10)}
+          width={44}
+          validate={(v) => (v > 0 ? null : "β must be positive")}
+          onCommit={setBetaMrad}
         />
         <select
           value={quantMethod}

@@ -1,9 +1,13 @@
+import { usePrefs } from "../../hooks/usePrefs";
 import { applyGeometry, cropToRoi } from "../../lib/stageOps";
 import { useStageInfo } from "../../store/stage";
 import { useViewer } from "../../store/viewer";
 import Icon, { type IconName } from "../icons/Icon";
 
 export function FloatTools() {
+  const showLabels = usePrefs().showToolbarLabels;
+  const lbl = (t: string) =>
+    showLabels ? <span className="fvd-tool-label">{t}</span> : null;
   const activeId = useViewer((s) => s.activeId);
   const captureMode = useViewer((s) => s.captureMode);
   const setCaptureMode = useViewer((s) => s.setCaptureMode);
@@ -53,7 +57,7 @@ export function FloatTools() {
 
   return (
     <div
-      className="fvd-glass fvd-float-tools"
+      className={`fvd-glass fvd-float-tools${showLabels ? " fvd-float-tools--labels" : ""}`}
       role="toolbar"
       aria-label="Image and measurement tools"
       onPointerDown={(e) => e.stopPropagation()}
@@ -71,6 +75,7 @@ export function FloatTools() {
             onClick={onClick}
           >
             <Icon name={icon} />
+            {lbl(label)}
           </button>
         );
       })}
@@ -89,6 +94,7 @@ export function FloatTools() {
             onClick={onClick}
           >
             <Icon name={icon} />
+            {lbl(label)}
           </button>
         );
       })}
@@ -101,6 +107,7 @@ export function FloatTools() {
         onClick={() => cropToRoi()}
       >
         <Icon name="crop" />
+        {lbl("Crop to ROI")}
       </button>
       <button
         className={`fvd-tool-btn${captureMode === "crop-save" ? " active" : ""}`}
@@ -111,6 +118,7 @@ export function FloatTools() {
         onClick={mode("crop-save")}
       >
         <Icon name="save-crop" />
+        {lbl("Save Cropped Region")}
       </button>
       <span className="fvd-tool-sep" aria-hidden="true" />
       {/* A disabled control swallows pointer events, so while compare is
@@ -140,6 +148,7 @@ export function FloatTools() {
           onClick={() => startSideBySide()}
         >
           <Icon name="compare" />
+          {lbl("Side-by-side compare")}
         </button>
       </span>
       <span className="fvd-tool-sep" aria-hidden="true" />
@@ -153,6 +162,7 @@ export function FloatTools() {
           }}
         >
           <Icon name="delete" />
+          {lbl("Delete last annotation")}
         </button>
       )}
       {isDerived && (
@@ -165,6 +175,7 @@ export function FloatTools() {
           }}
         >
           <Icon name="reset" />
+          {lbl("Reset to original pixels")}
         </button>
       )}
     </div>

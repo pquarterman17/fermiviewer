@@ -12,6 +12,7 @@
 // grain-map click mode is in stageGrainEdit.ts. What is left needs the
 // closure — refs, pointer capture, applying an action to state.
 
+import { disarmAfterUse } from "../../lib/toolArming";
 import { useRef, type RefObject } from "react";
 
 import { applyFilter } from "../../lib/api";
@@ -403,7 +404,7 @@ export function useStagePointers(ctx: StagePointersCtx) {
             })
             .catch((e: Error) => setStatus(`crop-save: ${e.message}`));
         }
-        setCaptureMode("none");
+        disarmAfterUse(setCaptureMode);
       } else if (captureMode === "none") {
         // shift-drag marquee: select every measure with a point inside
         const s = useViewer.getState();
