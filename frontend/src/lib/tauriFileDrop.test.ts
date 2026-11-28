@@ -1,0 +1,36 @@
+// Tauri v2 intercepts OS file drops (tauri://drag-drop) unless the window sets
+// dragDropEnabled:false. On Windows/WebView2 the HTML5 `drop` event then never
+// reaches the page, so App.tsx's window-wide drop handler would never fire in
+// the installer build. Config-level guard (no Tauri runtime here); ported from
+// quantized. Also pins the NSIS hooks that stop a running sidecar on upgrade.
+
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+type TauriConf = {
+  app: { windows: { label: string; dragDropEnabled?: boolean }[] };
+  bundle: { windows?: { nsis?: { installerHooks?: string } } };
+};
+
+const conf = JSON.parse(readFileSync("../src-tauri/tauri.conf.json", "utf8")) as TauriConf;
+
+describe("tauri window config", () => {
+  it("lets the webview receive DOM file drops", () => {
+    const main = conf.app.windows.find((w) => w.label === "main");
+    expect(main?.dragDropEnabled).toBe(false);
+  });
+});
+
+describe("tauri NSIS installer hooks", () => {
+  it("wires a hooks file that stops the sidecar before install and uninstall", () => {
+    const rel = conf.bundle.windows?.nsis?.installerHooks;
+    expect(rel).toBeTruthy();
+    const path = `../src-tauri/${rel}`;
+    expect(existsSync(path)).toBe(true);
+    const nsh = readFileSync(path, "utf8");
+    for (const macro of ["NSIS_HOOK_PREINSTALL", "NSIS_HOOK_PREUNINSTALL"]) {
+      const body = nsh.split(`!macro ${macro}`)[1]?.split("!macroend")[0] ?? "";
+      expect(body).toContain("taskkill /F /T /IM fv-server.exe");
+    }
+  });
+});
