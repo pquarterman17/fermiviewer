@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useEscapeLayer } from "../../lib/escapeStack";
 import { useViewer, type ToolKind } from "../../store/viewer";
 import { toolWindowZIndex } from "../../styles/zLayers";
 import ToolWindowResizeHandles from "./ToolWindowResizeHandles";
@@ -136,24 +137,16 @@ export default function ToolWindow({
     if (layoutKey) rememberSize(layoutKey, next);
   };
 
-  useEffect(() => {
-    if (!expanded) return;
-    const restore = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      // Escape belongs to a field being edited inside the tool, not to the frame.
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        windowRef.current?.contains(target) &&
-        target.closest("input, textarea, select, [contenteditable]")
-      ) {
-        return;
-      }
+  // Escape leaves full-workspace mode, as one layer of the Escape stack: a
+  // field being edited inside the tool keeps its own Escape.
+  useEscapeLayer(
+    "window",
+    () => {
       setExpanded(false);
-    };
-    window.addEventListener("keydown", restore);
-    return () => window.removeEventListener("keydown", restore);
-  }, [expanded]);
+      return true;
+    },
+    expanded,
+  );
 
   const onTitleDown = (e: React.PointerEvent) => {
     if (expanded) return;
