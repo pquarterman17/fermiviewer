@@ -38,6 +38,7 @@ from fastapi.responses import JSONResponse
 
 from fermiviewer import __version__
 from fermiviewer.auth import launch_url, resolve_token
+from fermiviewer.body_limit import BodyLimitMiddleware
 from fermiviewer.netprobe import (  # noqa: F401 — re-exported (tests, launchers)
     _await_health,
     _bind,
@@ -144,6 +145,9 @@ def create_app(
         dev_origins_from_env() if dev_origins is None else dev_origins
     )
     app.state.api_token = resolve_token() if api_token is None else api_token
+    # Body caps while the body streams (413) — inside the guard, so an
+    # unauthenticated request is refused before its size matters.
+    app.add_middleware(BodyLimitMiddleware)
     # Host, Origin and API-token checks, the SPA index cookie bootstrap and
     # the CSP header — see `fermiviewer.web_guard`. Registered last, so it is
     # the outermost layer and refuses before anything reads a body.
