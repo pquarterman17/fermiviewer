@@ -161,6 +161,13 @@ img-src 'self' data: blob:; font-src 'self' data:
 - `connect-src` falls back to `'self'`, which covers `fetch` and the
   same-origin `ws:` of `/api/ws`.
 
+- The results report preview is a `srcdoc` iframe, which inherits this policy,
+  so a `<style>` block in the report would be blocked. The preview therefore
+  links the report stylesheet (`frontend/src/lib/reportDocument.css`, served as
+  a hashed static asset) with `<link rel="stylesheet">`. **Export HTML** builds
+  the same document with that CSS inlined, so the downloaded file is
+  self-contained. `style-src` never gets `'unsafe-inline'`.
+
 API responses carry no CSP, so an exported PDF opened in a tab keeps the
 browser's viewer. The live app inside the Tauri window comes from the server,
 so the server's header governs it.
