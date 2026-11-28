@@ -17,11 +17,13 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch/PR supersedes the older run; cancel it
-# rather than let both burn runner minutes. Pushes to main never cancel.
+# A newer push to the same PR supersedes the older run; cancel it rather
+# than let both burn runner minutes. Every other trigger (main pushes,
+# nightly schedule, manual dispatch) gets a unique group keyed on run_id, so
+# runs never share a group and a pending run is never replaced.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
