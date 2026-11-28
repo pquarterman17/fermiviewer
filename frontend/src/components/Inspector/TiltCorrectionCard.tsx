@@ -5,6 +5,7 @@
 import type { TiltSettings } from "../../lib/geometry";
 import type { ViewerState } from "../../store/viewer";
 import Card from "./Card";
+import NumField from "./NumField";
 
 export default function TiltCorrectionCard({
   activeId,
@@ -23,25 +24,21 @@ export default function TiltCorrectionCard({
       </div>
       <div className="fvd-slider-row">
         <span className="k">Angle (°)</span>
-        <input
-          type="number"
+        <NumField
           min={-89.9}
           max={89.9}
           step={0.1}
-          style={{ width: 64 }}
+          width={64}
           value={tilt?.angle ?? 0}
-          onChange={(e) => {
-            const v = Math.max(
-              -89.9,
-              Math.min(89.9, Number(e.target.value) || 0),
-            );
+          // out-of-range input is clamped, as it always was
+          onCommit={(typed) =>
             setTilt(activeId, {
-              angle: v,
+              angle: Math.max(-89.9, Math.min(89.9, typed)),
               axis: tilt?.axis ?? "Y",
               geometry: tilt?.geometry ?? "cross-section",
               seedAngle: tilt?.seedAngle,
-            });
-          }}
+            })
+          }
         />
         {tilt?.seedAngle != null &&
           (tilt?.angle ?? 0) !== Number(tilt.seedAngle.toFixed(2)) && (

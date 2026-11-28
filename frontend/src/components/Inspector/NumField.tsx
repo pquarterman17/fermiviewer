@@ -8,11 +8,14 @@ export default function NumField(props: {
   value: number | null;
   onCommit: (v: number) => void;
   step?: number;
+  min?: number;
+  max?: number;
+  width?: number;
   title?: string;
   /** problem with a typed value (not committed, field flagged), or null */
   validate?: (v: number) => string | null;
 }) {
-  const { value, onCommit, step, title, validate } = props;
+  const { value, onCommit, step, min, max, width, title, validate } = props;
   const committed = value == null ? "" : String(value);
   const { text, inputProps } = useCommitDraft(committed, (draft) => {
     const v = Number(draft);
@@ -31,6 +34,9 @@ export default function NumField(props: {
       title={err ?? title}
       aria-invalid={err ? true : undefined}
       step={step}
+      min={min}
+      max={max}
+      style={width ? { width } : undefined}
       value={text}
       onFocus={inputProps.onFocus}
       onBlur={inputProps.onBlur}
