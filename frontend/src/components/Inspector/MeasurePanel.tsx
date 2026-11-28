@@ -23,18 +23,15 @@ import { useStageInfo } from "../../store/stage";
 import { useViewer, type Measure } from "../../store/viewer";
 import Card from "./Card";
 import {
-  END_SYMBOLS,
   KIND_GLYPH,
-  LINE_WIDTHS,
   measureRowValue,
   NO_MEASURES,
   showLog,
   showRoiHistogram,
   showStats,
-  SIZES,
-  SWATCHES,
 } from "./measurePanelUtils";
 import NumField from "./NumField";
+import OverlayStyleCard from "./OverlayStyleCard";
 import TiltCorrectionCard from "./TiltCorrectionCard";
 import { useCollapsedGroups } from "./useCollapsedGroups";
 
@@ -53,7 +50,6 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
   const removeMeasure = useViewer((s) => s.removeMeasure);
   const roiStats = useViewer((s) => s.roiStats);
   const overlay = useViewer((s) => s.overlay);
-  const setOverlay = useViewer((s) => s.setOverlay);
   const setProfile = useStageInfo((s) => s.setProfile);
   // Latest click wins, and a change of active image drops what is in flight.
   const profileReq = useLatestRequest(activeId);
@@ -440,67 +436,7 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
         </Card>
       )}
 
-      <Card title="Overlay style" defaultOpen={false}>
-        <div className="fvd-slider-row">
-          <span className="k">Size</span>
-          <div className="fvd-seg">
-            {SIZES.map((sz) => (
-              <button
-                key={sz}
-                className={`fvd-seg-btn${overlay.size === sz ? " active" : ""}`}
-                onClick={() => setOverlay({ size: sz })}
-                title={`Set overlay label size to ${sz}`}
-              >
-                {sz}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="fvd-slider-row">
-          <span className="k">Line width</span>
-          <div className="fvd-seg">
-            {LINE_WIDTHS.map((w) => (
-              <button
-                key={w}
-                className={`fvd-seg-btn${(overlay.lineWidth ?? 2.5) === w ? " active" : ""}`}
-                onClick={() => setOverlay({ lineWidth: w })}
-                title={`Set overlay line width to ${w} px`}
-              >
-                {w}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="fvd-slider-row">
-          <span className="k">Color</span>
-          <div className="fvd-swatches">
-            {SWATCHES.map((c) => (
-              <button
-                key={c}
-                className={`fvd-swatch${overlay.color === c ? " active" : ""}`}
-                style={{ background: c }}
-                onClick={() => setOverlay({ color: c })}
-                title="Use this overlay colour"
-              />
-            ))}
-          </div>
-        </div>
-        <div className="fvd-slider-row">
-          <span className="k">End symbol</span>
-          <div className="fvd-seg">
-            {END_SYMBOLS.map(({ sym, label }) => (
-              <button
-                key={sym}
-                className={`fvd-seg-btn${(overlay.endSymbol ?? "bar") === sym ? " active" : ""}`}
-                title={sym}
-                onClick={() => setOverlay({ endSymbol: sym })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </Card>
+      <OverlayStyleCard />
 
       <TiltCorrectionCard activeId={activeId} tilt={tilt} setTilt={setTilt} />
     </>
