@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ImageMeta } from "../../lib/api";
+import { useConnection } from "../../lib/lifecycle";
 import { useViewer } from "../../store/viewer";
 import StatusBar from "./StatusBar";
 
@@ -67,5 +68,25 @@ describe("StatusBar live region", () => {
     const region = screen.getByRole("status");
     expect(region).toHaveTextContent("Saved export.png");
     expect(region).toHaveAttribute("aria-live", "polite");
+  });
+});
+
+describe("StatusBar session expiry", () => {
+  beforeEach(() => {
+    useConnection.setState({ connected: true, sessionExpired: false });
+  });
+
+  it("reads connected while the session is good", () => {
+    render(<StatusBar />);
+    expect(screen.getByText("connected")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows a persistent relaunch message and stops claiming to be connected", () => {
+    useConnection.setState({ connected: true, sessionExpired: true });
+    render(<StatusBar />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Session expired — relaunch FermiViewer");
+    expect(screen.getByText("session expired")).toBeInTheDocument();
+    expect(screen.queryByText("connected")).toBeNull();
   });
 });

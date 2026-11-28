@@ -143,6 +143,15 @@ def test_ws_accepted_with_cookie(app: FastAPI) -> None:
         assert app_mod._clients == before + 1
 
 
+@pytest.mark.parametrize("path", ["/api/ws/", "/api/ws2", "/nope", "/"])
+def test_ws_to_unknown_path_closes_cleanly(app: FastAPI, path: str) -> None:
+    """Not a StaticFiles assertion / 500: the upgrade is simply refused."""
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with _anon(app).websocket_connect(path):
+            pass
+    assert exc.value.code in (1008, 1000)
+
+
 # ── SPA index: the cookie bootstrap ──────────────────────────────────
 
 
@@ -151,6 +160,46 @@ def test_index_without_token_is_401_page(app: FastAPI) -> None:
     assert r.status_code == 401
     assert "text/html" in r.headers["content-type"]
     assert "set-cookie" not in r.headers
+
+
+@pytest.mark.parametrize(
+    "path", ["//", "/index.html/", "/./", "/%2e/", "/x/../", "/index.html/.", "//index.html"]
+)
+def test_index_gate_covers_every_spelling(app: FastAPI, path: str) -> None:
+    r = _anon(app).get(path, follow_redirects=False)
+    assert r.status_code == 401, path
+    assert "FermiViewer is locked" in r.text and "console.log" not in r.text
+    assert "set-cookie" not in r.headers
+
+
+def test_index_spelling_with_cookie_still_serves(app: FastAPI) -> None:
+    assert _anon(app, {COOKIE: TOKEN}).get("//").status_code == 200
+
+
+def test_launch_url_on_odd_spelling_refreshes_to_a_canonical_path(app: FastAPI) -> None:
+    r = _anon(app).get(f"//?token={TOKEN}", follow_redirects=False)
+    assert r.status_code == 200
+    assert _refresh_target(r.text) == "/"  # never "//": that is protocol-relative
+
+
+def test_openapi_and_docs_are_not_served(app: FastAPI) -> None:
+    c = _anon(app)
+    for path in ("/openapi.json", "/docs", "/redoc", "/api/openapi.json"):
+        assert c.get(path).status_code in (401, 404), path
+    assert app.openapi_url is None and app.docs_url is None and app.redoc_url is None
+
+
+def test_locked_page_says_how_to_get_in(app: FastAPI) -> None:
+    missing = _anon(app).get("/")
+    stale = _anon(app).get("/?token=" + "u" * 43)
+    for r in (missing, stale):
+        assert r.status_code == 401
+        assert "fv --print-url" in r.text and "Relaunch" in r.text
+        assert "link fv printed" not in r.text
+        assert "<style" not in r.text.lower() and "<script" not in r.text.lower()
+        assert TOKEN not in r.text and "u" * 43 not in r.text  # never echoes a token
+    assert "earlier FermiViewer session" in stale.text
+    assert "earlier FermiViewer session" not in missing.text
 
 
 def test_index_with_wrong_token_sets_no_cookie(app: FastAPI) -> None:

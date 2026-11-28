@@ -13,7 +13,8 @@ Order per request:
    ``/api/health`` (launch and readiness probes). There is no CORS layer, so
    no preflight is answered. Under ``fv --dev`` only,
    ``/api/auth/bootstrap?token=...`` sets the cookie on the Vite origin.
-3. The SPA index (``/``, ``/index.html``): ``?token=`` matching the server's
+3. The SPA index (``/``, ``/index.html``, and every spelling StaticFiles
+   normalizes to them: ``//``, ``/./``, ``/x/../``): ``?token=`` matching the server's
    token sets the cookie and redirects to strip it; a request with neither a
    valid token nor the cookie gets a short 401 page instead of an app that
    cannot reach its API. Static assets are served to anyone (no secrets).
@@ -28,6 +29,9 @@ from contextlib import aclosing
 
 from starlette.requests import ClientDisconnect, HTTPConnection, Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
+from starlette.staticfiles import StaticFiles
+from starlette.types import Receive, Scope, Send
+from starlette.websockets import WebSocket
 
 from fermiviewer.auth import (
     DEV_BOOTSTRAP_PATH,
@@ -40,7 +44,14 @@ from fermiviewer.auth import (
 )
 from fermiviewer.security import host_allowed, host_port, origin_allowed
 
-__all__ = ["CSP", "DEV_BOOTSTRAP_PATH", "authorized", "origin_ok", "security_guard"]
+__all__ = [
+    "CSP",
+    "DEV_BOOTSTRAP_PATH",
+    "SpaFiles",
+    "authorized",
+    "origin_ok",
+    "security_guard",
+]
 
 # The baseline policy plus only what a full Chromium e2e run reported as a
 # securitypolicyviolation without it (docs/api_auth.md):
@@ -61,12 +72,49 @@ CSP = (
 )
 
 _INDEX_PATHS = frozenset({"/", "/index.html"})
+
+
+def _normalized_path(path: str) -> str:
+    """``path`` as StaticFiles will resolve it: empty and ``.`` segments
+    dropped, ``..`` applied, backslashes read as separators. ``//``,
+    ``/index.html/``, ``/./`` and ``/x/../`` all name the SPA shell, so the
+    index gate must look at this and not at the raw string."""
+    parts: list[str] = []
+    for seg in path.replace("\\", "/").split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(seg)
+    return "/" + "/".join(parts)
+
 _PUBLIC_API = frozenset({"/api/health"})
 _UNAUTHORIZED = "missing or invalid API token"
-_LOCKED_PAGE = (
-    "<!doctype html><html lang=en><meta charset=utf-8><title>FermiViewer</title>"
-    "<p>This FermiViewer window needs its launch link. Open FermiViewer again, or "
-    "use the link fv printed when it started.</p></html>"
+_LOCKED_STYLE = (
+    "font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:4em auto;padding:0 1em"
+)
+# Served under the CSP: no <style> block, only style attributes. Says how to
+# get in, never what the token is. Whether a ``token=`` was supplied is the
+# caller's own input, so telling a stale link from no link leaks nothing.
+_LOCKED_HEAD = (
+    "<!doctype html><html lang=en><meta charset=utf-8><title>FermiViewer is locked</title>"
+    f'<body style="{_LOCKED_STYLE}"><h1 style="font-size:1.25em">FermiViewer is locked</h1>'
+)
+_LOCKED_TAIL = (
+    "<p>Relaunch it with <code>fv</code> and it opens a fresh window. On a "
+    "machine with no browser (SSH, headless), run <code>fv --print-url</code> and open "
+    "the URL it prints; that URL contains a secret, so do not share it.</p></body></html>"
+)
+_LOCKED_MISSING = (
+    _LOCKED_HEAD + "<p>This page needs the launch link FermiViewer made.</p>" + _LOCKED_TAIL
+)
+_LOCKED_STALE = (
+    _LOCKED_HEAD
+    + "<p>That launch link is not valid for this server. It is probably left over "
+    "from an earlier FermiViewer session.</p>"
+    + _LOCKED_TAIL
 )
 _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
@@ -168,8 +216,9 @@ def _bootstrap(request: Request, target: str) -> Response:
     return HTMLResponse(page, headers={"Set-Cookie": cookie, **_NO_STORE})
 
 
-def _locked() -> HTMLResponse:
-    return HTMLResponse(_LOCKED_PAGE, status_code=401, headers=_NO_STORE)
+def _locked(*, stale: bool = False) -> HTMLResponse:
+    page = _LOCKED_STALE if stale else _LOCKED_MISSING
+    return HTMLResponse(page, status_code=401, headers=_NO_STORE)
 
 
 def _launch_token_ok(request: Request) -> bool:
@@ -179,7 +228,8 @@ def _launch_token_ok(request: Request) -> bool:
 async def _index(request: Request, call_next: CallNext) -> Response:
     """The SPA index: bootstrap the cookie from a launch URL, else need it."""
     if TOKEN_QUERY in request.query_params:
-        return _bootstrap(request, request.url.path) if _launch_token_ok(request) else _locked()
+        target = _normalized_path(request.url.path)
+        return _bootstrap(request, target) if _launch_token_ok(request) else _locked(stale=True)
     if not authorized(request):
         return _locked()
     return await call_next(request)
@@ -207,6 +257,20 @@ async def security_guard(request: Request, call_next: CallNext) -> Response:
     path = request.url.path
     if path.startswith("/api"):
         return await _api(request, call_next)
-    response = await (_index(request, call_next) if path in _INDEX_PATHS else call_next(request))
+    is_index = _normalized_path(path) in _INDEX_PATHS
+    response = await (_index(request, call_next) if is_index else call_next(request))
     response.headers["Content-Security-Policy"] = CSP
     return response
+
+
+class SpaFiles(StaticFiles):
+    """The SPA mount. ``StaticFiles`` asserts ``scope["type"] == "http"``, so a
+    WebSocket upgrade to any path ``/api/ws`` does not claim (``/api/ws/``, a
+    typo) fell through to it as a 500 and a traceback. Refuse those cleanly:
+    nothing but ``/api/ws`` speaks WebSocket here."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            await WebSocket(scope, receive, send).close(code=1008)
+            return
+        await super().__call__(scope, receive, send)

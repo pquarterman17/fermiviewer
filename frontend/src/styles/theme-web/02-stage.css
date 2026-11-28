@@ -216,6 +216,11 @@
   color: var(--danger);
 }
 
+.fvd-session-expired {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .fvd-conn.on {
   color: var(--ok);
 }

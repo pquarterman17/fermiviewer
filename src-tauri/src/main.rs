@@ -195,6 +195,24 @@ fn wait_for_health(timeout: Duration, port: u16) -> bool {
     false
 }
 
+/// True while the sidecar this shell spawned is still running. A healthy
+/// answer on the port only proves that SOMETHING answers; if our own child
+/// has already exited, that something is another process and must not get
+/// the launch URL (it carries the API token).
+fn sidecar_alive(app: &tauri::AppHandle) -> bool {
+    let Some(state) = app.try_state::<ServerProc>() else {
+        return false;
+    };
+    let Ok(mut guard) = state.0.lock() else {
+        return false;
+    };
+    let alive = match guard.as_mut() {
+        Some(child) => matches!(child.try_wait(), Ok(None)),
+        None => false,
+    };
+    alive
+}
+
 fn kill_server(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<ServerProc>() {
         if let Ok(mut guard) = state.0.lock() {
@@ -293,10 +311,19 @@ fn main() {
             std::thread::spawn(move || {
                 let ok = wait_for_health(Duration::from_secs(60), port);
                 if let Some(win) = handle.get_webview_window("main") {
-                    if ok {
+                    if ok && sidecar_alive(&handle) {
                         if let Ok(url) = launch_url(&app_url(port), &token).parse() {
                             let _ = win.navigate(url);
                         }
+                    } else if ok {
+                        // Something answered on the port but our sidecar is
+                        // gone: never hand the token to it.
+                        let _ = win.eval(&format!(
+                            "window.__fvError && window.__fvError('The FermiViewer \
+                             local server stopped before it was ready, and \
+                             another program is answering on port {port}. \
+                             Close it and start FermiViewer again.')"
+                        ));
                     } else {
                         let _ = win.eval(&format!(
                             "window.__fvError && window.__fvError('FermiViewer \

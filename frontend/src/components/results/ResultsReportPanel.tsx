@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { buildPersistedResultsReport, type PersistedResultRecord, type ResultsReport } from "../../lib/api";
-import { resultsReportHtml } from "../../lib/reportDocument";
+import { REPORT_CSS_HREF, resultsReportHtml } from "../../lib/reportDocument";
 import { downloadJson, downloadText } from "../../lib/resultsExport";
 
 interface Props {
@@ -50,10 +50,16 @@ export default function ResultsReportPanel({ results, nameOf }: Props) {
     (outputNames[result.id] ?? (result.outputs ?? []).map((output) => output.name)).length > 0);
   const sourceNames = useMemo(() => Object.fromEntries(results.flatMap((result) =>
     (result.source_ids ?? []).map((id) => [id, nameOf(id)]))), [nameOf, results]);
-  const html = useMemo(() => report ? resultsReportHtml(report, {
+  const documentOptions = useMemo(() => ({
     title, note, outputNamesByResult: outputNames, sourceNames,
     includeMethods, includeCalibration, includeWarnings,
-  }) : "", [includeCalibration, includeMethods, includeWarnings, note, outputNames, report, sourceNames, title]);
+  }), [includeCalibration, includeMethods, includeWarnings, note, outputNames, sourceNames, title]);
+  // The preview links the app's /report.css: a srcdoc iframe inherits the
+  // page CSP (style-src 'self'), which blocks an inline <style>. The exported
+  // file is built on demand with the CSS inlined so it stays self-contained.
+  const previewHtml = useMemo(
+    () => report ? resultsReportHtml(report, documentOptions, { href: REPORT_CSS_HREF }) : "",
+    [documentOptions, report]);
 
   const toggleResult = (id: string, checked: boolean) => {
     setSelectedIds((current) => checked ? [...current, id] : current.filter((item) => item !== id));
@@ -134,11 +140,11 @@ export default function ResultsReportPanel({ results, nameOf }: Props) {
     {report && <section className="fvd-report-preview" aria-labelledby="report-preview-heading">
       <header><div><span className="fvd-project-results-kicker">PREVIEW</span><h3 id="report-preview-heading">Publication-ready layout</h3></div>
         <div><button className="fvd-btn" onClick={() => previewRef.current?.contentWindow?.print()}>Print / Save PDF</button>
-          <button className="fvd-btn" onClick={() => downloadText(`${filenameOf(title)}.html`, html, "text/html")}>Export HTML</button>
+          <button className="fvd-btn" onClick={() => downloadText(`${filenameOf(title)}.html`, resultsReportHtml(report, documentOptions), "text/html")}>Export HTML</button>
           <button className="fvd-btn" title="Manifest only; large arrays still require the originating project"
             onClick={() => downloadJson(`${filenameOf(title)}-manifest.json`, `${JSON.stringify(report, null, 2)}\n`)}>Manifest JSON</button></div></header>
       <p className="fvd-report-manifest-note">HTML and print use the composed layout below. The JSON option is a manifest, not a self-contained data bundle; large stored arrays still require the project.</p>
-      <iframe ref={previewRef} className="fvd-report-frame" title="Analysis report preview" srcDoc={html} />
+      <iframe ref={previewRef} className="fvd-report-frame" title="Analysis report preview" srcDoc={previewHtml} />
     </section>}
   </div>;
 }
