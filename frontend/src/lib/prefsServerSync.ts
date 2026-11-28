@@ -15,7 +15,7 @@
 // 4. Write-through. Later writes are PUT, debounced; `pagehide` flushes with
 //    `keepalive`.
 
-import { sanitizePrefs } from "./prefs";
+import { loadPrefs, sanitizePrefs } from "./prefs";
 import { onPrefsWritten } from "./prefsEvents";
 import { trySetItem } from "./safeStorage";
 import { useViewer } from "../store/viewer";
@@ -151,6 +151,9 @@ export async function startPrefsServerSync(): Promise<HydrateOutcome> {
   };
   state = s;
   let changedBeforeHydrate = false;
+  // What the browser held when sync started: the reference for finding which
+  // keys the user changed while the GET was in flight.
+  const before = loadPrefs() as unknown as Record<string, unknown>;
   const unsub = onPrefsWritten(() => {
     if (s.applying) return;
     if (!s.hydrated) {
@@ -186,8 +189,23 @@ export async function startPrefsServerSync(): Promise<HydrateOutcome> {
   s.online = true;
 
   try {
-    if (held && !changedBeforeHydrate) {
-      applyServerSlot(held);
+    if (held) {
+      // The server copy wins, except for keys the user changed while the GET
+      // was in flight: those are newer and are merged on top of it. (Never
+      // push the local blob alone: on a fresh origin it is a stub that would
+      // wipe every other server pref.)
+      const merged: Record<string, unknown> = { ...sanitizePrefs(held) };
+      if (changedBeforeHydrate) {
+        const now = loadPrefs() as unknown as Record<string, unknown>;
+        for (const k of Object.keys(now)) {
+          if (JSON.stringify(now[k]) !== JSON.stringify(before[k])) merged[k] = now[k];
+        }
+      }
+      applyServerSlot(merged);
+      if (!changedBeforeHydrate) return "server";
+      s.hydrated = true;
+      s.dirty = true;
+      await flush();
       return "server";
     }
   } finally {

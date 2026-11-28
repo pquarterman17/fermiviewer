@@ -210,4 +210,38 @@ describe("prefsServerSync", () => {
     expect(await flushPrefsNow()).toBe(true);
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
   });
+
+  it("a pref changed before the GET returns is merged onto the server copy, not PUT alone", async () => {
+    const serverSlot = { ...DEFAULTS, accent: "amber", density: "compact", exportScale: 3 };
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const puts: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init?: RequestInit) => {
+        if (!init?.method) {
+          await gate;
+          return { ok: true, json: async () => ({ slots: { fv_prefs: serverSlot } }) };
+        }
+        puts.push(JSON.parse(init.body as string));
+        return { ok: true, json: async () => ({ slots: {} }) };
+      }),
+    );
+    const started = startPrefsServerSync();
+    useViewer.getState().setTheme("light"); // fresh origin: nothing in localStorage yet
+    release();
+    await started;
+    await flushPrefsNow();
+    // replay what the server would hold after every PUT (full-slot or key merge)
+    let held: Record<string, unknown> = { ...serverSlot };
+    for (const body of puts as { slots?: Record<string, Record<string, unknown>>; merge?: Record<string, Record<string, unknown>> }[]) {
+      if (body.slots?.fv_prefs) held = body.slots.fv_prefs;
+      if (body.merge?.fv_prefs) held = { ...held, ...body.merge.fv_prefs };
+    }
+    expect(held).toMatchObject({ theme: "light", accent: "amber", density: "compact", exportScale: 3 });
+    expect(JSON.parse(localStorage.getItem("fv_prefs")!)).toMatchObject({
+      theme: "light",
+      accent: "amber",
+    });
+  });
 });
