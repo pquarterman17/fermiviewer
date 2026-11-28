@@ -13,6 +13,7 @@ import {
   type RoiStats,
 } from "../../lib/api";
 import type { Size, TiltSettings } from "../../lib/geometry";
+import { beginProfileRequest } from "../../lib/profileRequest";
 import type { ActiveProfile } from "../../store/stage";
 import { useViewer, type Measure } from "../../store/viewer";
 import { toImagePx } from "./measureGlyphs";
@@ -30,7 +31,8 @@ export interface MeasureRefreshCtx {
  *  and feeds the result back into the active-profile / ROI-stats stores. */
 export function useMeasureRefresh(ctx: MeasureRefreshCtx) {
   const { imageId, img, tilt, setProfile, setStatus, setRoiStats } = ctx;
-  // One active profile: the newest request wins, and a change of image
+  // One active profile: the newest request wins (across this hook AND the
+  // Inspector's select, via lib/profileRequest), and a change of image
   // invalidates whatever is in flight. ROI stats are per measure, so those
   // keep a latest-wins counter per measure id and share only the image guard.
   const profileReq = useLatestRequest(imageId);
@@ -47,16 +49,17 @@ export function useMeasureRefresh(ctx: MeasureRefreshCtx) {
     const reduce = useViewer.getState().profileReduce;
     if (m.kind === "profile" || m.kind === "polyline") {
       const lease = profileReq.begin();
+      const newest = beginProfileRequest(); // shared with the Inspector's select
       const request =
         m.kind === "profile"
           ? measureProfile(imageId, px[0], px[1], width, tilt, reduce)
           : measurePolyline(imageId, px, width, reduce);
       request
         .then((r) => {
-          if (lease.isCurrent()) setProfile({ ...r, measureId: m.id });
+          if (lease.isCurrent() && newest()) setProfile({ ...r, measureId: m.id });
         })
         .catch((e: Error) => {
-          if (lease.isCurrent()) setStatus(e.message);
+          if (lease.isCurrent() && newest()) setStatus(e.message);
         });
     } else if (m.kind === "roi" || m.kind === "ellipse") {
       const seqs = roiSeq.current;
