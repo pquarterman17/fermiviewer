@@ -2,6 +2,8 @@
 // stops, interpolated to 256 RGBA entries at upload time. Viridis /
 // inferno stops sampled from the matplotlib reference tables.
 
+import { trySetItem } from "./safeStorage";
+
 export type ColormapName =
   | "gray"
   | "invert"
@@ -132,8 +134,7 @@ export function setCustomColormap(spec: string): boolean {
     .map((s) => hexToStop(s))
     .filter((s): s is Stop => s !== null);
   if (stops.length < 2) return false;
-  localStorage.setItem("fv_custom_cmap", JSON.stringify(stops));
-  return true;
+  return trySetItem("fv_custom_cmap", JSON.stringify(stops));
 }
 
 function customStops(): Stop[] {

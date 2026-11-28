@@ -5,6 +5,7 @@ import { lazyRegion } from "../../lib/lazyRegion";
 import { useRef, useState } from "react";
 
 import type { ImageMeta } from "../../lib/api";
+import { trySetItem } from "../../lib/safeStorage";
 import {
   resolveSpectralModality,
   saveSpectralModality,
@@ -39,7 +40,7 @@ function PanelGrip() {
   const setW = (w: number) => {
     const clamped = Math.min(520, Math.max(220, Math.round(w)));
     document.documentElement.style.setProperty("--right-w", `${clamped}px`);
-    localStorage.setItem("fv_right_w", String(clamped));
+    trySetItem("fv_right_w", String(clamped));
   };
   return (
     <div

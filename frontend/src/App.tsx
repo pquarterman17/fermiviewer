@@ -27,6 +27,7 @@ import { useCubeAutoExplore } from "./hooks/useCubeAutoExplore";
 import { devSampleFiles, launchDir, listImages } from "./lib/api";
 import { installErrLog } from "./lib/errlog";
 import { droppedDirectoryEntries, importDroppedFolders } from "./lib/folderDrop";
+import { pruneStoredViews } from "./store/pruneViews";
 import { useViewer } from "./store/viewer";
 
 installErrLog(); // module scope: catch errors from the very first render
@@ -56,6 +57,8 @@ export default function App() {
     useViewer.getState().refreshRegions().catch(() => undefined);
     listImages()
       .then((metas) => {
+        // forget saved pan/zoom of images from sessions that no longer exist
+        pruneStoredViews(metas.map((m) => m.id));
         if (metas.length > 0) {
           // route through ingest so a browser refresh seeds the same
           // per-image state a fresh open does — origin history step (WS4d),

@@ -5,6 +5,7 @@
 // fv_tools_layout, fv_overlay) so existing users keep their settings.
 
 import { COLORMAP_NAMES } from "./colormaps";
+import { trySetItem } from "./safeStorage";
 import { SCALE_BAR_FONT_MAX, SCALE_BAR_FONT_MIN } from "./scaleBarFont";
 
 export type ThemeChoice = "dark" | "light" | "system";
@@ -237,5 +238,5 @@ export function sanitizePrefs(raw: Partial<Prefs>): Prefs {
 }
 
 export function savePrefs(p: Prefs): void {
-  localStorage.setItem(KEY, JSON.stringify(p));
+  trySetItem(KEY, JSON.stringify(p));
 }
