@@ -72,6 +72,14 @@ only when `FV_DEV_VITE_PORT` is set, which only `fv --dev` does; elsewhere it
 is an ordinary 401. The token is exported as `FV_API_TOKEN` before uvicorn
 starts, so the `--reload` subprocess keeps the token the browser holds.
 
+### Logs never carry the token
+
+uvicorn logs the request line, which for a launch URL is `GET /?token=...` (and
+`WebSocket /api/ws?token=...`). `fermiviewer/logredact.py` supplies a uvicorn
+`log_config` whose handlers redact `token=[^&\s"]+` to `token=<redacted>`. It
+is passed in the normal launch, `--desktop` and `--dev` (as plain data, so the
+reloader subprocess gets it too). `fv --dev` prints its bootstrap URL redacted.
+
 ### Scripts and other programmatic callers
 
 Set `FV_API_TOKEN` before launching the server; fv then uses that value

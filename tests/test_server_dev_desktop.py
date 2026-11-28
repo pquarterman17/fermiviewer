@@ -174,7 +174,7 @@ def test_run_desktop_starts_and_stops_owned_server(monkeypatch) -> None:
     assert calls["window_kwargs"]["min_size"] == (1024, 700)
 
 
-def test_run_dev_terminates_vite_when_backend_stops(monkeypatch) -> None:
+def test_run_dev_terminates_vite_when_backend_stops(monkeypatch, capsys) -> None:
     calls: dict[str, object] = {}
     # _run_dev exports the launch token / Vite port; keep them out of the suite
     monkeypatch.setenv("FV_API_TOKEN", "d" * 40)
@@ -204,6 +204,10 @@ def test_run_dev_terminates_vite_when_backend_stops(monkeypatch) -> None:
 
     server._run_dev()
 
+    # stdout is logged by wrappers: the bootstrap URL prints without the token
+    out = capsys.readouterr().out
+    assert "d" * 40 not in out
+    assert "token=<redacted>" in out
     assert calls["command"][1:] == ["run", "dev"]
     assert pathlib.Path(calls["cwd"]).name == "frontend"
     # Vite serves the index, so the browser opens the dev-only cookie bootstrap
@@ -214,3 +218,26 @@ def test_run_dev_terminates_vite_when_backend_stops(monkeypatch) -> None:
     )
     assert calls["terminated"] is True
     assert calls["wait_timeout"] == 10
+
+
+def test_run_dev_reloader_gets_the_redacting_log_config(monkeypatch) -> None:
+    """reload=True builds the app in a subprocess: the log config must travel
+    with uvicorn.run (as picklable data) so the reloader redacts too."""
+    import pickle
+
+    seen: dict[str, object] = {}
+    monkeypatch.setenv("FV_API_TOKEN", "d" * 40)
+    monkeypatch.setenv("FV_DEV_VITE_PORT", "5173")
+
+    class FakeProcess:
+        def terminate(self) -> None: ...
+        def wait(self, timeout) -> None: ...
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProcess())
+    monkeypatch.setattr(server_launch, "_open_browser_later", lambda url, delay: None)
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **k: seen.update(k))
+    server._run_dev()
+    config = seen["log_config"]
+    assert isinstance(config, dict)
+    assert "filters" in config
+    assert pickle.loads(pickle.dumps(config)) == config

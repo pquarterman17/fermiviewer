@@ -127,8 +127,16 @@ def _run_desktop() -> None:
     if sock is None:
         print(f"port {_srv._PORT} is in use by another app — close it and retry")
         return
+    from fermiviewer.logredact import uvicorn_log_config
+
     server = uvicorn.Server(
-        uvicorn.Config(_srv.app, host=_srv._HOST, port=_srv._PORT, log_level="warning")
+        uvicorn.Config(
+            _srv.app,
+            host=_srv._HOST,
+            port=_srv._PORT,
+            log_level="warning",
+            log_config=uvicorn_log_config(),
+        )
     )
     _srv._server = server
     t = threading.Thread(target=lambda: server.run(sockets=[sock]), daemon=True)
@@ -169,6 +177,7 @@ def _run_dev() -> None:
 
     import uvicorn
 
+    from fermiviewer.logredact import redact, uvicorn_log_config
     from fermiviewer.server import _HOST, _PORT
 
     frontend = Path(__file__).resolve().parents[2] / "frontend"
@@ -190,11 +199,15 @@ def _run_dev() -> None:
     token = ensure_launch_token()
     vite = subprocess.Popen([npm, "run", "dev"], cwd=frontend)
     bootstrap = launch_url("http://localhost:5173", token, DEV_BOOTSTRAP_PATH)
-    print(f"FermiViewer dev UI -> {bootstrap}")
+    print(f"FermiViewer dev UI -> {redact(bootstrap)}")
     _open_browser_later(bootstrap, delay=2.0)
     try:
         uvicorn.run(
-            "fermiviewer.server:app", host=_HOST, port=_PORT, reload=True
+            "fermiviewer.server:app",
+            host=_HOST,
+            port=_PORT,
+            reload=True,
+            log_config=uvicorn_log_config(),
         )
     finally:
         vite.terminate()

@@ -450,7 +450,11 @@ def main() -> None:
     # hold the Server object so the lifecycle watchdog can stop it
     global _auto_shutdown, _server
     _auto_shutdown = dist is not None and not args.no_auto_shutdown
-    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port))
+    from fermiviewer.logredact import uvicorn_log_config
+
+    server = uvicorn.Server(
+        uvicorn.Config(app, host=host, port=port, log_config=uvicorn_log_config())
+    )
     _server = server
     _start_parent_watch(args.parent_pid)
     _serve_until_interrupted(server, sock)
