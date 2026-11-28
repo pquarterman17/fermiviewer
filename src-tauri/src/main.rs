@@ -94,6 +94,9 @@ fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child
     // back to an ephemeral port of ITS OWN choosing — one this shell can't
     // discover, so the health poll times out against the wrong port.
     let port_arg = port.to_string();
+    // The sidecar watches this pid and exits when the shell dies, so a
+    // crashed shell can never orphan a server holding the port.
+    let pid_arg = std::process::id().to_string();
     // 1) installed app: the PyInstaller sidecar ships as a resource
     //    next to the shell exe (<install>/fv-server/fv-server[.exe])
     if let Ok(exe) = std::env::current_exe() {
@@ -104,7 +107,14 @@ fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child
             ] {
                 if cand.is_file() {
                     let mut cmd = Command::new(&cand);
-                    cmd.args(["--no-browser", "--no-auto-shutdown", "--port", &port_arg]);
+                    cmd.args([
+                        "--no-browser",
+                        "--no-auto-shutdown",
+                        "--parent-pid",
+                        &pid_arg,
+                        "--port",
+                        &port_arg,
+                    ]);
                     cmd.env("FV_API_TOKEN", token);
                     hide_console(&mut cmd);
                     return cmd.spawn();
@@ -125,6 +135,8 @@ fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child
         "fermiviewer",
         "--no-browser",
         "--no-auto-shutdown",
+        "--parent-pid",
+        &pid_arg,
         "--port",
         &port_arg,
     ])
