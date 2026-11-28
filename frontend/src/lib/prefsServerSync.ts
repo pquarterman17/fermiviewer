@@ -22,6 +22,9 @@ import { useViewer } from "../store/viewer";
 
 export const PREFS_ENDPOINT = "/api/prefs";
 export const PREFS_PUT_DEBOUNCE_MS = 600;
+/** A failed PUT is retried after this, doubling up to the cap. */
+export const PREFS_RETRY_BASE_MS = 1000;
+export const PREFS_RETRY_MAX_MS = 30_000;
 const SLOT = "fv_prefs";
 
 export type HydrateOutcome = "server" | "migrated" | "empty" | "offline";
@@ -31,6 +34,8 @@ interface SyncState {
   online: boolean;
   applying: boolean;
   dirty: boolean;
+  retryMs: number;
+  inflight: Promise<boolean> | null;
   timer: ReturnType<typeof setTimeout> | null;
   stop: () => void;
 }
@@ -47,9 +52,13 @@ function localSlot(): Record<string, unknown> | null {
   }
 }
 
-async function put(keepalive = false): Promise<boolean> {
+/** "ok": stored. "retry": network / 5xx, worth trying again. "drop": the server
+ *  refused the body (4xx), so resending the same thing can never succeed. */
+type PutResult = "ok" | "retry" | "drop";
+
+async function put(keepalive = false): Promise<PutResult> {
   const slot = localSlot();
-  if (!slot) return true;
+  if (!slot) return "ok";
   try {
     const res = await fetch(PREFS_ENDPOINT, {
       method: "PUT",
@@ -57,9 +66,12 @@ async function put(keepalive = false): Promise<boolean> {
       body: JSON.stringify({ slots: { [SLOT]: slot } }),
       keepalive,
     });
-    return res.ok;
+    if (res.ok) return "ok";
+    return res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429
+      ? "drop"
+      : "retry";
   } catch {
-    return false;
+    return "retry";
   }
 }
 
@@ -68,9 +80,29 @@ function flush(keepalive = false): Promise<boolean> {
   if (!s) return Promise.resolve(true);
   if (s.timer !== null) clearTimeout(s.timer);
   s.timer = null;
+  if (s.inflight) {
+    // one PUT at a time; whatever changed meanwhile goes out right after it
+    return s.inflight.then(() => (s.dirty ? flush(keepalive) : true));
+  }
   if (!s.dirty || !s.online) return Promise.resolve(true);
   s.dirty = false;
-  return put(keepalive);
+  const run = put(keepalive).then((r) => {
+    s.inflight = null;
+    if (r === "ok") {
+      s.retryMs = 0;
+      return true;
+    }
+    if (r === "drop") return false;
+    s.dirty = true; // not stored: keep it for the next attempt
+    if (!keepalive && state === s && s.timer === null) {
+      // (pagehide is best-effort: the page is going away, nothing to schedule)
+      s.retryMs = Math.min(PREFS_RETRY_MAX_MS, s.retryMs ? s.retryMs * 2 : PREFS_RETRY_BASE_MS);
+      s.timer = setTimeout(() => void flush(), s.retryMs);
+    }
+    return false;
+  });
+  s.inflight = run;
+  return run;
 }
 
 /** Push any pending write now (tests; `pagehide`). */
@@ -112,6 +144,8 @@ export async function startPrefsServerSync(): Promise<HydrateOutcome> {
     online: false,
     applying: false,
     dirty: false,
+    retryMs: 0,
+    inflight: null,
     timer: null,
     stop: () => {},
   };
@@ -160,7 +194,8 @@ export async function startPrefsServerSync(): Promise<HydrateOutcome> {
     s.hydrated = true; // whatever happened above, write-through must come alive
   }
   if (!localSlot()) return "empty";
-  await put();
+  s.dirty = true; // the migration goes through flush so a failure is retried too
+  await flush();
   return held ? "server" : "migrated";
 }
 

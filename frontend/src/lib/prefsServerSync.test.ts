@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULTS, savePrefs } from "./prefs";
 import {
   PREFS_PUT_DEBOUNCE_MS,
+  PREFS_RETRY_BASE_MS,
+  PREFS_RETRY_MAX_MS,
   flushPrefsNow,
   startPrefsServerSync,
   stopPrefsServerSync,
@@ -119,6 +121,93 @@ describe("prefsServerSync", () => {
     }
     useViewer.getState().setDensity("comfy"); // hydrated, so this is written through
     await vi.advanceTimersByTimeAsync(PREFS_PUT_DEBOUNCE_MS + 10);
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
+
+  it("a failed PUT is retried with backoff until it lands", async () => {
+    vi.useFakeTimers();
+    const calls = mockFetch({ fv_prefs: { ...DEFAULTS } });
+    await startPrefsServerSync();
+    let fail = 2;
+    const inner = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PUT" && fail-- > 0) {
+          calls.push({ url, method: "PUT", body: init.body as string });
+          return { ok: false, status: 500, json: async () => ({}) };
+        }
+        return inner(url, init);
+      }),
+    );
+    useViewer.getState().setAccent("rose");
+    await vi.advanceTimersByTimeAsync(PREFS_PUT_DEBOUNCE_MS + 10);
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1); // failed
+    await vi.advanceTimersByTimeAsync(PREFS_RETRY_BASE_MS + 10);
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(2); // failed again
+    await vi.advanceTimersByTimeAsync(PREFS_RETRY_BASE_MS * 2 + 10);
+    const puts = calls.filter((c) => c.method === "PUT");
+    expect(puts).toHaveLength(3); // landed
+    await vi.advanceTimersByTimeAsync(PREFS_RETRY_MAX_MS * 2);
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(3); // and stopped
+  });
+
+  it("a network failure also retries, and the backoff is capped", async () => {
+    vi.useFakeTimers();
+    mockFetch({ fv_prefs: { ...DEFAULTS } });
+    await startPrefsServerSync();
+    const puts: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init?: RequestInit) => {
+        if (init?.method === "PUT") puts.push(Date.now());
+        throw new Error("down");
+      }),
+    );
+    useViewer.getState().setAccent("rose");
+    await vi.advanceTimersByTimeAsync(PREFS_PUT_DEBOUNCE_MS + 10);
+    await vi.advanceTimersByTimeAsync(PREFS_RETRY_MAX_MS * 12);
+    const gaps = puts.slice(1).map((t, i) => t - puts[i]);
+    expect(gaps.length).toBeGreaterThan(5);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(PREFS_RETRY_MAX_MS + 5);
+    expect(gaps[0]).toBeLessThan(gaps[gaps.length - 1]);
+  });
+
+  it("a rejected (4xx) PUT is not retried forever", async () => {
+    vi.useFakeTimers();
+    mockFetch({ fv_prefs: { ...DEFAULTS } });
+    await startPrefsServerSync();
+    let n = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init?: RequestInit) => {
+        if (init?.method === "PUT") n++;
+        return { ok: false, status: 422, json: async () => ({}) };
+      }),
+    );
+    useViewer.getState().setAccent("rose");
+    await vi.advanceTimersByTimeAsync(PREFS_PUT_DEBOUNCE_MS + PREFS_RETRY_MAX_MS * 4);
+    expect(n).toBe(1);
+  });
+
+  it("a failed pagehide flush keeps the write for a later flush", async () => {
+    vi.useFakeTimers();
+    const calls = mockFetch({ fv_prefs: { ...DEFAULTS } });
+    await startPrefsServerSync();
+    let fail = true;
+    const inner = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PUT" && fail) throw new Error("gone");
+        return inner(url, init);
+      }),
+    );
+    useViewer.getState().setAccent("rose");
+    window.dispatchEvent(new Event("pagehide"));
+    await vi.advanceTimersByTimeAsync(1);
+    fail = false;
+    expect(await flushPrefsNow()).toBe(true);
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
   });
 });
