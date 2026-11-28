@@ -3,6 +3,7 @@
 // re-unit the field under the user) or silently ignored (0, -5).
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ImageMeta } from "../../lib/api";
@@ -61,7 +62,37 @@ describe("ScaleBarCard length bounds", () => {
     fireEvent.click(screen.getByText("Scale Bar"));
     fireEvent.change(lengthField(), { target: { value: "50" } });
     expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.keyDown(lengthField(), { key: "Enter" });
     expect(stored()).toBe(50);
     expect((lengthField() as HTMLInputElement).value).toBe("50");
+  });
+
+  it("writes once on Enter or edited blur, never per keystroke (quantized #966)", async () => {
+    const user = userEvent.setup();
+    const writes: (number | null | undefined)[] = [];
+    const unsub = useViewer.subscribe((st) => writes.push(st.scaleBars.img?.lengthPhys));
+    render(<ScaleBarCard />);
+    await user.click(screen.getByText("Scale Bar"));
+    await user.click(lengthField());
+    await user.type(lengthField(), "50");
+    expect(writes).toEqual([]);
+    await user.tab();
+    unsub();
+    expect(writes).toEqual([50]);
+  });
+
+  it("an unedited blur writes nothing, and Esc on an edited field reverts", async () => {
+    const user = userEvent.setup();
+    render(<ScaleBarCard />);
+    await user.click(screen.getByText("Scale Bar"));
+    await user.click(lengthField());
+    await user.tab();
+    expect(stored()).toBeNull();
+    await user.click(lengthField());
+    await user.type(lengthField(), "70");
+    await user.keyboard("{Escape}");
+    expect((lengthField() as HTMLInputElement).value).toBe("");
+    await user.tab();
+    expect(stored()).toBeNull();
   });
 });

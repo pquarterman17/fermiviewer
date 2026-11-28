@@ -6,6 +6,7 @@
 // Shown in the Image tab when the active image is calibrated (pixel_size != null).
 
 import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, KeyboardEvent } from "react";
 
 import { unitToNm } from "../../lib/geometry";
 import { loadPrefs } from "../../lib/prefs";
@@ -67,10 +68,14 @@ export default function ScaleBarCard() {
   // (and re-unit) the field the user is still typing in
   const appliedRef = useRef<number | null>(null);
 
+  // the field holds typed text not yet written (written on Enter / blur)
+  const dirty = useRef(false);
+
   // Re-seed the input when the image or its stored length changes:
   // auto → empty box; custom → value converted into a readable unit.
-  useEffect(() => {
-    if (current != null && current === appliedRef.current) return;
+  // (A keyed re-seed, not a value mirror: it stays an effect.)
+  const reseed = () => {
+    dirty.current = false;
     setLengthErr(null);
     if (current == null || imgFactor == null) {
       setValStr("");
@@ -83,6 +88,11 @@ export default function ScaleBarCard() {
     const u = niceUnitFor(nm);
     setSelUnit(u);
     setValStr(String(Number((nm / unitToNm(u)!).toPrecision(6))));
+  };
+  useEffect(() => {
+    if (current != null && current === appliedRef.current) return;
+    reseed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, current, imgFactor]);
 
   // Only show when the active image has pixel calibration
@@ -97,27 +107,60 @@ export default function ScaleBarCard() {
 
   // a bar can't usefully be longer than the image's field of view
   const fov = (meta.shape[1] ?? meta.shape[0]) * meta.pixel_size;
-  /** Store a typed length (already in image calibration units), or explain
-   *  why not. Empty clears the error and leaves the stored length alone. */
-  const store = (str: string, phys: number) => {
-    if (str.trim() === "") return setLengthErr(null);
+  /** Why a typed length (already in image calibration units) is refused, or
+   *  null. Empty is not an error: it leaves the stored length alone. */
+  const lengthProblem = (str: string, phys: number): string | null => {
+    if (str.trim() === "") return null;
     if (!Number.isFinite(phys) || phys <= 0) {
-      return setLengthErr("Length must be a number greater than 0");
+      return "Length must be a number greater than 0";
     }
     if (phys > fov) {
-      return setLengthErr(
-        `Length must be at most the image width (${Number(fov.toPrecision(4))} ${pixelUnit})`,
-      );
+      return `Length must be at most the image width (${Number(fov.toPrecision(4))} ${pixelUnit})`;
     }
-    setLengthErr(null);
+    return null;
+  };
+
+  /** Store a typed length, or explain why not. */
+  const store = (str: string, phys: number) => {
+    const problem = lengthProblem(str, phys);
+    setLengthErr(problem);
+    if (problem || str.trim() === "") return;
     appliedRef.current = phys;
     setScaleBar(activeId, { lengthPhys: phys });
   };
 
+  const physOf = (str: string, u: Unit) =>
+    imgFactor == null ? Number(str) : (Number(str) * unitToNm(u)!) / imgFactor;
+
   const apply = (str: string, u: Unit) => {
     if (imgFactor == null) return;
     // typed value in u → image calibration units
-    store(str, (Number(str) * unitToNm(u)!) / imgFactor);
+    store(str, physOf(str, u));
+  };
+
+  // Typing only validates (the message shows live); the write happens once,
+  // on Enter or on blur of edited text. Esc on edited text reverts it.
+  const lengthInput = {
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      dirty.current = true;
+      setValStr(e.target.value);
+      setLengthErr(lengthProblem(e.target.value, physOf(e.target.value, selUnit)));
+    },
+    onBlur: () => {
+      if (!dirty.current) return;
+      dirty.current = false;
+      store(valStr, physOf(valStr, selUnit));
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") {
+        if (!dirty.current) return;
+        dirty.current = false;
+        store(valStr, physOf(valStr, selUnit));
+      } else if (e.key === "Escape" && dirty.current) {
+        e.stopPropagation();
+        reseed();
+      }
+    },
   };
 
   const reset = () => {
@@ -156,16 +199,14 @@ export default function ScaleBarCard() {
               style={{ width: 72 }}
               placeholder="auto"
               value={valStr}
-              onChange={(e) => {
-                setValStr(e.target.value);
-                apply(e.target.value, selUnit);
-              }}
+              {...lengthInput}
             />
             <select
               value={selUnit}
               onChange={(e) => {
                 const u = e.target.value as Unit;
                 setSelUnit(u);
+                dirty.current = false;
                 apply(valStr, u);
               }}
             >
@@ -198,10 +239,7 @@ export default function ScaleBarCard() {
               style={{ width: 72 }}
               placeholder="auto"
               value={valStr}
-              onChange={(e) => {
-                setValStr(e.target.value);
-                store(e.target.value, Number(e.target.value));
-              }}
+              {...lengthInput}
             />
             <span className="k">{pixelUnit}</span>
             <button
