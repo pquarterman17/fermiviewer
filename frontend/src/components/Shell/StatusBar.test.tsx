@@ -59,3 +59,13 @@ describe("StatusBar image cycler", () => {
     expect(screen.queryByRole("button", { name: "Next image" })).toBeNull();
   });
 });
+
+describe("StatusBar live region", () => {
+  it("announces status messages politely", () => {
+    useViewer.setState({ status: "Saved export.png" });
+    render(<StatusBar />);
+    const region = screen.getByRole("status");
+    expect(region).toHaveTextContent("Saved export.png");
+    expect(region).toHaveAttribute("aria-live", "polite");
+  });
+});
