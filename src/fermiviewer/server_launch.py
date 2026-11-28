@@ -149,6 +149,12 @@ def _run_dev() -> None:
         print(f"--dev requires a source checkout; frontend/ not found at {frontend}")
         raise SystemExit(2)
     npm = "npm.cmd" if os.name == "nt" else "npm"
+    # Admit the Vite origin in the API's Origin guard -- dev mode only. Via
+    # os.environ because reload=True builds the app in a reloader subprocess
+    # that inherits the environment, not our arguments.
+    from fermiviewer.security import DEV_VITE_PORT_ENV
+
+    os.environ[DEV_VITE_PORT_ENV] = "5173"
     vite = subprocess.Popen([npm, "run", "dev"], cwd=frontend)
     _open_browser_later("http://localhost:5173", delay=2.0)
     try:
