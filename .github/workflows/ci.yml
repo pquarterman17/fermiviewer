@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The full backend matrix (every OS x every supported Python) runs nightly
+  # and on demand. PRs and main pushes run only the four legs that branch
+  # protection requires (see the matrix below), so the breadth check is
+  # deferred to here rather than paid on every push.
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
 
 # Least privilege: CI only checks out and tests — it never writes to the
 # repo, so the GITHUB_TOKEN needs read-only contents (CodeQL hardening).
@@ -22,10 +29,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # PRs and main pushes: 2 OS x 2 Python = the four legs that branch
+        # protection requires by name ("backend (<os>, <python>)"). Their
+        # context names must not change, or required checks never report and
+        # PRs wait forever, so do not trim this set further without updating
+        # the branch-protection rules first.
+        # Nightly and manual runs: the full 3 OS x 4 Python matrix.
         # 3.11 = supported floor, 3.14 = latest; the floor catches accidental
-        # use of newer-Python stdlib features outside a version guard
-        python: ["3.11", "3.12", "3.13", "3.14"]
+        # use of newer-Python stdlib features outside a version guard.
+        os: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+          || '["ubuntu-latest", "windows-latest"]') }}
+        python: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["3.11", "3.12", "3.13", "3.14"]'
+          || '["3.11", "3.13"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -61,6 +80,9 @@ jobs:
         run: uv run pytest -v -n auto --cov=fermiviewer --cov-report=term-missing --cov-fail-under=82
 
   frontend:
+    # Not on the nightly schedule: the nightly run is the backend breadth
+    # probe. Push, PR and manual runs keep the frontend job.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     defaults:
       run:
