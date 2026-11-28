@@ -105,7 +105,7 @@ export default function FolderOpenDialog() {
           <ul className="fvd-folder-list">
             {files.map((f) => (
               <li key={f.path}>
-                <label>
+                <label data-no-guard>
                   <input
                     type="checkbox"
                     checked={sel.has(f.path)}
@@ -128,7 +128,7 @@ export default function FolderOpenDialog() {
             value={folderPaths}
             onChange={(e) => setFolderPaths(e.target.value)}
           />
-          <label className="fvd-check">
+          <label className="fvd-check" data-no-guard>
             <input
               type="checkbox"
               checked={mergeFolders}

@@ -20,6 +20,7 @@ export default function GalleryGrid() {
       ariaLabel={`All images (${order.length})`}
       className="fvd-gallery"
       onClose={() => setOpen(false)}
+      guardDiscard={false}
     >
         <h2>All images ({order.length})</h2>
         <div className="fvd-gallery-grid">

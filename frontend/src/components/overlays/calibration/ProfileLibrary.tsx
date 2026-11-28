@@ -27,7 +27,7 @@ export default function ProfileLibrary({
   onCreate,
 }: Props) {
   return (
-    <aside className="fvd-cal-center-library" aria-label="Calibration profiles">
+    <aside className="fvd-cal-center-library" aria-label="Calibration profiles" data-no-guard>
       <div className="fvd-cal-center-search">
         <span aria-hidden="true">⌕</span>
         <input

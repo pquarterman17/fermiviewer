@@ -7,14 +7,50 @@
 // directly, or answers the bar with Keep editing; see ModalDialog). The bar is inline rather than a shared confirm dialog
 // so its buttons read "Keep editing" / "Discard", not a generic "Cancel".
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from "react";
+
+/** Events from these controls never count as an edit: a search/filter box
+ *  holds no data to lose, and `data-no-guard` opts a region out (view-only
+ *  toggles, selections that are cheap to redo). */
+const NO_GUARD = 'input[type="search"], [data-no-guard]';
+
+function isGuardedEdit(event: SyntheticEvent): boolean {
+  const target = event.target;
+  return !(target instanceof Element && target.closest(NO_GUARD));
+}
+
+interface DialogGuardApi {
+  /** Call after a successful save that leaves the dialog open: the dialog is
+   *  clean again until the next edit. */
+  markClean: () => void;
+}
+const DialogGuardContext = createContext<DialogGuardApi | null>(null);
+export const DialogGuardProvider = DialogGuardContext.Provider;
+
+/** Handle on the enclosing ModalDialog's discard guard (a no-op outside one). */
+export function useDialogGuard(): DialogGuardApi {
+  return useContext(DialogGuardContext) ?? NOOP_GUARD;
+}
+const NOOP_GUARD: DialogGuardApi = { markClean: () => undefined };
 
 export function useDiscardGuard(onClose: () => void, enabled: boolean) {
   const edited = useRef(false);
   const [asking, setAsking] = useState(false);
 
-  const markEdited = useCallback(() => {
-    edited.current = true;
+  const markEdited = useCallback((event: SyntheticEvent) => {
+    if (isGuardedEdit(event)) edited.current = true;
+  }, []);
+  const markClean = useCallback(() => {
+    edited.current = false;
+    setAsking(false);
   }, []);
 
   /** A backdrop dismissal: close when clean, otherwise ask first. */
@@ -32,6 +68,7 @@ export function useDiscardGuard(onClose: () => void, enabled: boolean) {
     asking,
     dismiss,
     keepEditing,
+    markClean,
     /** Spread onto the dialog root. */
     editProps: { onInputCapture: markEdited, onChangeCapture: markEdited },
   };

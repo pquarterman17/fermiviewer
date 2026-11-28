@@ -56,6 +56,7 @@ export default function ShortcutsOverlay() {
       ariaLabel="Keyboard shortcuts"
       className="fvd-shorts"
       onClose={() => setShorts(false)}
+      guardDiscard={false}
     >
         <h2>Keyboard shortcuts</h2>
         <div className="fvd-shorts-cols">

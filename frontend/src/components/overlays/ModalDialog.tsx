@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   type KeyboardEvent,
   type MouseEvent,
@@ -8,7 +9,7 @@ import {
 
 import { useEscapeLayer } from "../../lib/escapeStack";
 import { MODAL_BACKDROP } from "../../styles/zLayers";
-import { DiscardBar, useDiscardGuard } from "./DiscardGuard";
+import { DialogGuardProvider, DiscardBar, useDiscardGuard } from "./DiscardGuard";
 
 const FOCUSABLE = [
   "button:not([disabled])",
@@ -71,6 +72,7 @@ export default function ModalDialog({
 }: ModalDialogProps) {
   const guard = useDiscardGuard(onClose, guardDiscard);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const guardApi = useMemo(() => ({ markClean: guard.markClean }), [guard.markClean]);
   // Escape is an explicit cancel: it closes without asking. With the
   // "Discard your changes?" bar showing it means Keep editing. Registered on
   // the modal layer so one Escape reaches only this dialog, wherever focus is.
@@ -159,7 +161,7 @@ export default function ModalDialog({
         onKeyDown={handleKeyDown}
         {...guard.editProps}
       >
-        {children}
+        <DialogGuardProvider value={guardApi}>{children}</DialogGuardProvider>
         {guard.asking && (
           <DiscardBar onKeep={guard.keepEditing} onDiscard={onClose} />
         )}
