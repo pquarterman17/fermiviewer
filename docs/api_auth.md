@@ -105,6 +105,18 @@ there. `fv --dev` watches Vite, prints a clear message when it exits non-zero,
 and does not open the browser. The token is exported as `FV_API_TOKEN` before uvicorn
 starts, so the `--reload` subprocess keeps the token the browser holds.
 
+### When the cookie is gone mid-session
+
+If the server restarts with a new token (or the cookie is cleared) the open
+page keeps running but every `/api` call answers 401. The SPA wraps `fetch`
+(`frontend/src/lib/authWatch.ts`): a 401 from any same-origin `/api/` route
+except `/api/health` and `/api/auth/*` marks the session expired. The status
+bar then shows a persistent "Session expired — relaunch FermiViewer" alert, the
+connection indicator reads "session expired" instead of "connected", and the
+lifecycle socket stops reconnecting. When the WebSocket closes, the client sends
+one authenticated probe (`/api/session/launch-dir`), since a refused upgrade
+looks the same as a server that is down. Only a relaunch recovers.
+
 ### Logs never carry the token
 
 uvicorn logs the request line, which for a launch URL is `GET /?token=...` (and

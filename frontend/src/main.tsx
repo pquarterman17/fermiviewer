@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import App from "./App";
 import AppErrorBoundary from "./components/AppErrorBoundary";
+import { installAuthWatch } from "./lib/authWatch";
 import { connectLifecycle } from "./lib/lifecycle";
 import { useScribble } from "./store/scribble";
 import { useViewer } from "./store/viewer";
@@ -12,6 +13,7 @@ import "uplot/dist/uPlot.min.css";
 import "./theme.css";
 import "./theme-web.css";
 
+installAuthWatch();
 connectLifecycle();
 
 // Server copy of the preferences (survives a port change / new shell profile).
