@@ -1,7 +1,8 @@
 // Right inspector (handoff §4/§5). Phase 1 skeleton: scene-switched shell
 // with the Image metadata card. Phase 2 fills Adjust/Measure/OverlayStyle…
 
-import { lazy, useRef, useState } from "react";
+import { lazyRegion } from "../../lib/lazyRegion";
+import { useRef, useState } from "react";
 
 import type { ImageMeta } from "../../lib/api";
 import {
@@ -26,7 +27,7 @@ import ScaleBarCard from "./ScaleBarCard";
 import ToolsBrowser from "./ToolsBrowser";
 import TransformPanel from "./TransformPanel";
 
-const DiffractionWorkshop = lazy(() => import("../workshops/DiffractionWorkshop"));
+const DiffractionWorkshop = lazyRegion(() => import("../workshops/DiffractionWorkshop"));
 
 const TABS = ["Image", "Elemental", "Diff"] as const;
 type Tab = (typeof TABS)[number];

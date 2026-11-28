@@ -2,7 +2,8 @@
 // StatusBar grid + the global keyboard map (§9) + command palette / shortcuts /
 // radial overlays. (The standalone title bar was folded into the menubar.)
 
-import { lazy, useEffect, useRef } from "react";
+import { lazyRegion } from "./lib/lazyRegion";
+import { useEffect, useRef } from "react";
 
 import ChunkBoundary from "./components/ChunkBoundary";
 import Inspector from "./components/Inspector/Inspector";
@@ -31,9 +32,9 @@ import { useViewer } from "./store/viewer";
 installErrLog(); // module scope: catch errors from the very first render
 
 // Compare mode is opt-in; its stages and inspector load when it is entered.
-const CompareInspector = lazy(() => import("./components/Inspector/CompareInspector"));
-const CompareStage = lazy(() => import("./components/Stage/CompareStage"));
-const SideBySideStage = lazy(() => import("./components/Stage/SideBySideStage"));
+const CompareInspector = lazyRegion(() => import("./components/Inspector/CompareInspector"));
+const CompareStage = lazyRegion(() => import("./components/Stage/CompareStage"));
+const SideBySideStage = lazyRegion(() => import("./components/Stage/SideBySideStage"));
 
 export default function App() {
   const stageRef = useRef<StageHandle>(null);

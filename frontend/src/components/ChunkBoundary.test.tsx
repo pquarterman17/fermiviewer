@@ -1,11 +1,23 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { lazy, type ReactElement } from "react";
+import { Component, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { expectConsoleError } from "../test/setup";
+import { lazyRegion } from "../lib/lazyRegion";
 import ChunkBoundary from "./ChunkBoundary";
 
+class Outer extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    return this.state.error ? <div role="alert">app: {this.state.error.message}</div> : this.props.children;
+  }
+}
+
 type PanelModule = { default: () => ReactElement };
+const reject = (e: Error): Promise<PanelModule> => Promise.reject(e);
 
 /** A caught render error is reported twice: React's dev-mode notice and
  *  the boundary's own log line. */
@@ -17,7 +29,7 @@ function expectCaughtLoadFailure(): void {
 describe("ChunkBoundary", () => {
   it("shows the fallback while the chunk loads, then the content", async () => {
     let resolve!: (mod: PanelModule) => void;
-    const Panel = lazy(() => new Promise<PanelModule>((r) => { resolve = r; }));
+    const Panel = lazyRegion(() => new Promise<PanelModule>((r) => { resolve = r; }));
     render(
       <ChunkBoundary label="Panel" fallback={<div role="status">Loading panel…</div>}>
         <Panel />
@@ -31,8 +43,8 @@ describe("ChunkBoundary", () => {
 
   it("contains a failed chunk load to a notice instead of a blank view", async () => {
     expectCaughtLoadFailure();
-    const Panel = lazy(() =>
-      Promise.reject(new Error("Failed to fetch dynamically imported module")),
+    const Panel = lazyRegion(() =>
+      reject(new Error("Failed to fetch dynamically imported module")),
     );
     const onDismiss = vi.fn();
     render(
@@ -54,7 +66,7 @@ describe("ChunkBoundary", () => {
 
   it("offers no Close without a dismiss handler", async () => {
     expectCaughtLoadFailure();
-    const Panel = lazy(() => Promise.reject(new Error("offline")));
+    const Panel = lazyRegion(() => reject(new Error("offline")));
     render(
       <ChunkBoundary label="Panel">
         <Panel />
@@ -62,5 +74,44 @@ describe("ChunkBoundary", () => {
     );
     await screen.findByRole("alert");
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+
+  it("hands a render bug in a loaded panel to the app boundary, not a load notice", async () => {
+    expectConsoleError("render bug");
+    const Panel = lazyRegion(() =>
+      Promise.resolve({
+        default: () => {
+          throw new Error("render bug");
+        },
+      }),
+    );
+    render(
+      <Outer>
+        <ChunkBoundary label="Panel">
+          <Panel />
+        </ChunkBoundary>
+      </Outer>,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("app: render bug");
+    expect(alert).not.toHaveTextContent("failed to load");
+  });
+
+  it("Retry remounts the panel and loads it after one failed fetch", async () => {
+    expectCaughtLoadFailure();
+    let calls = 0;
+    const Panel = lazyRegion(() =>
+      ++calls === 1
+        ? reject(new Error("offline"))
+        : Promise.resolve({ default: () => <div>panel body</div> }),
+    );
+    render(
+      <ChunkBoundary label="Panel">
+        <Panel />
+      </ChunkBoundary>,
+    );
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("panel body")).toBeInTheDocument();
   });
 });
