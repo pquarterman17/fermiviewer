@@ -95,7 +95,7 @@ export default function MapOverlay({
     const image = new ImageData(w, h);
     image.data.set(rgba);
     ctx.putImageData(image, 0, 0);
-  }, [blend, colors, gains, rasters, survey, surveyLevel, tiles]);
+  }, [blend, canvasRef, colors, gains, rasters, survey, surveyLevel, tiles]);
 
   if (tiles.length === 0) return null;
 

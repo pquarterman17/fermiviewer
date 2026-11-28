@@ -105,13 +105,13 @@ export default function EelsWorkshop({
     return () => {
       alive = false;
     };
-  }, [activeId, spectral, region, setStatus]);
+  }, [activeId, spectral, region, setStatus, probeRegion]);
 
   // reset the explorer region when switching images
   useEffect(() => {
     probeRegion.clear(); // a token from the previous image is meaningless
     setRegion(null);
-  }, [activeId]);
+  }, [activeId, probeRegion]);
 
   useSpectrumProbe({
     imageId: activeId,

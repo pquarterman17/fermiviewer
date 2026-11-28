@@ -229,5 +229,5 @@ export function useAppActions(ctx: AppCommandsCtx): Action[] {
       },
     ];
     return acts;
-  }, []);
+  }, [stageRef]);
 }

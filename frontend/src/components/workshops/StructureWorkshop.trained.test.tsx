@@ -293,7 +293,7 @@ describe("StructureWorkshop trained flow", () => {
 
     // runJob receives a deferred submitter. Execute each one just far enough
     // to assert which image id the API would receive.
-    vi.mocked(runJob).mock.calls[0][0]();
+    void vi.mocked(runJob).mock.calls[0][0]();
     expect(analyzeGrainsAsync).toHaveBeenLastCalledWith(
       "src",
       expect.any(Object),
@@ -303,7 +303,7 @@ describe("StructureWorkshop trained flow", () => {
     // original source and may replace the current result without resetting it.
     fireEvent.click(screen.getByText("Identify grains"));
     await waitFor(() => expect(runJob).toHaveBeenCalledTimes(2));
-    vi.mocked(runJob).mock.calls[1][0]();
+    void vi.mocked(runJob).mock.calls[1][0]();
     expect(analyzeGrainsAsync).toHaveBeenLastCalledWith(
       "src",
       expect.any(Object),
@@ -333,7 +333,7 @@ describe("StructureWorkshop trained flow", () => {
     });
     fireEvent.click(screen.getByText("Identify grains"));
     await waitFor(() => expect(runJob).toHaveBeenCalledOnce());
-    vi.mocked(runJob).mock.calls[0][0]();
+    void vi.mocked(runJob).mock.calls[0][0]();
 
     expect(analyzeGrainsAsync).toHaveBeenCalledWith(
       "src",

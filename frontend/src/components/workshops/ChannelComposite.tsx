@@ -48,7 +48,7 @@ export default function ChannelComposite({
   useEffect(() => {
     if (channels.length === 0) return;
     let stale = false;
-    (async () => {
+    void (async () => {
       try {
         const rasters = await Promise.all(
           channels.map(async (c) => {

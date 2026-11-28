@@ -312,6 +312,6 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [stageRef]);
 }
 

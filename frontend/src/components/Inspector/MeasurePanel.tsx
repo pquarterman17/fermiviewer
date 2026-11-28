@@ -87,6 +87,18 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
     ],
   );
 
+  // Hooks stay above the early return below (rules-of-hooks).
+  const setMeasureText = useViewer((s) => s.setMeasureText);
+
+  const captureMode = useViewer((s) => s.captureMode);
+  const setCaptureMode = useViewer((s) => s.setCaptureMode);
+  const profileWidth = useViewer((s) => s.profileWidth);
+  const setProfileWidth = useViewer((s) => s.setProfileWidth);
+  const profileReduce = useViewer((s) => s.profileReduce);
+  const setProfileReduce = useViewer((s) => s.setProfileReduce);
+  const [toolQuery, setToolQuery] = useState("");
+  const { collapsed, toggle } = useCollapsedGroups("measure");
+
   if (!activeId || !meta) return null;
   const img = { w: meta.shape[1] ?? 1, h: meta.shape[0] ?? 1 };
 
@@ -152,16 +164,6 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
       sel.kind === "arrow" ||
       sel.kind === "box" ||
       sel.kind === "circle");
-  const setMeasureText = useViewer((s) => s.setMeasureText);
-
-  const captureMode = useViewer((s) => s.captureMode);
-  const setCaptureMode = useViewer((s) => s.setCaptureMode);
-  const profileWidth = useViewer((s) => s.profileWidth);
-  const setProfileWidth = useViewer((s) => s.setProfileWidth);
-  const profileReduce = useViewer((s) => s.profileReduce);
-  const setProfileReduce = useViewer((s) => s.setProfileReduce);
-  const [toolQuery, setToolQuery] = useState("");
-  const { collapsed, toggle } = useCollapsedGroups("measure");
   const q = toolQuery.trim();
   const visibleTools = q
     ? MEASURE_TOOLS.filter((t) => fuzzy(q, t.label) !== null)

@@ -193,7 +193,7 @@ export default function CalibrationCenter({ onClose }: Props) {
             onEdit={() => { setDraft(draftFromProfile(selected)); setEditing(true); setCreating(false); }}
             onDuplicate={() => { setDraft(draftForDuplicate(selected)); setEditing(true); setCreating(true); }}
             onDelete={remove}
-            onHistory={() => history ? setHistory(null) : getProfileHistory(selected.id).then(setHistory).catch((error: Error) => setStatus(`profile history: ${error.message}`))}
+            onHistory={() => history ? setHistory(null) : void getProfileHistory(selected.id).then(setHistory).catch((error: Error) => setStatus(`profile history: ${error.message}`))}
           />
         ) : (
           <main className="fvd-cal-center-welcome"><span aria-hidden="true">◎</span><h3>Your calibration library</h3><p>Create a profile to keep instrument values, validity, uncertainty, and provenance together—and snapshot exactly what each result used.</p><button className="fvd-btn primary" onClick={() => { setDraft(emptyProfile()); setCreating(true); setEditing(true); }}>Create first profile</button></main>

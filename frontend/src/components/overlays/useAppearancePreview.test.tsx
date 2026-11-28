@@ -21,6 +21,7 @@ let api: ReturnType<typeof useAppearancePreview>;
 
 function Harness({ open }: { open: boolean }) {
   const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
+  // eslint-disable-next-line react-hooks/globals -- test harness exposes the hook result to the test body
   api = useAppearancePreview(open, () => undefined, prefs, setPrefs);
   return null;
 }
