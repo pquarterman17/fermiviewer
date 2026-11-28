@@ -176,6 +176,9 @@ def test_run_desktop_starts_and_stops_owned_server(monkeypatch) -> None:
 
 def test_run_dev_terminates_vite_when_backend_stops(monkeypatch) -> None:
     calls: dict[str, object] = {}
+    # _run_dev exports the launch token / Vite port; keep them out of the suite
+    monkeypatch.setenv("FV_API_TOKEN", "d" * 40)
+    monkeypatch.setenv("FV_DEV_VITE_PORT", "5173")
 
     class FakeProcess:
         def terminate(self) -> None:
@@ -203,6 +206,11 @@ def test_run_dev_terminates_vite_when_backend_stops(monkeypatch) -> None:
 
     assert calls["command"][1:] == ["run", "dev"]
     assert pathlib.Path(calls["cwd"]).name == "frontend"
-    assert calls["browser"] == ("http://localhost:5173", 2.0)
+    # Vite serves the index, so the browser opens the dev-only cookie bootstrap
+    # carrying the launch token (the same one the reloader subprocess inherits)
+    assert calls["browser"] == (
+        "http://localhost:5173/api/auth/bootstrap?token=" + "d" * 40,
+        2.0,
+    )
     assert calls["terminated"] is True
     assert calls["wait_timeout"] == 10

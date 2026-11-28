@@ -31,6 +31,11 @@ _ORIGIN_SCHEME_FOR = {"http": "http", "https": "https", "ws": "http", "wss": "ht
 # ``evil.tauri.localhost`` from another local app.
 _TAURI_ORIGINS = frozenset({"https://tauri.localhost", "http://tauri.localhost"})
 
+# Hostnames (port ignored) this server answers to -- the DNS-rebinding guard.
+# Production has NO "testserver"; tests/conftest.py extends this set once for
+# the suite (TestClient sends ``Host: testserver``). server.py re-exports it.
+ALLOWED_HOSTS: set[str] = {"127.0.0.1", "localhost", "::1"}
+
 # ``fv --dev`` exports the Vite dev-server port here (server_launch._run_dev).
 # Unset in every other run mode, so the dev origin is refused there.
 DEV_VITE_PORT_ENV = "FV_DEV_VITE_PORT"
@@ -143,3 +148,30 @@ def origin_allowed(
     if o_scheme != req_scheme or o_port != h_port:
         return False
     return o_host == h_host or (o_host in _LOOPBACK_ALIASES and h_host in _LOOPBACK_ALIASES)
+
+
+def host_allowed(host_header: str | None) -> bool:
+    """Host header (port/IPv6-brackets stripped) names our own hostname.
+
+    Unlike the Origin check, this also catches DNS rebinding: a browser
+    tricked into resolving evil.example to 127.0.0.1 sends NO Origin
+    header (same-origin, from its view) but still ``Host: evil.example``."""
+    if not host_header:
+        return False
+    v = host_header.strip()
+    if v.startswith("["):
+        v = v[1 : v.find("]")] if "]" in v else v
+    elif v.count(":") == 1:  # "host:port" -- a bare IPv6 literal has 2+
+        v = v.split(":", 1)[0]
+    return v.lower() in ALLOWED_HOSTS
+
+
+def host_port(host_header: str | None, scheme: str) -> int | None:
+    """The port the request's ``Host`` names (scheme default when absent).
+
+    ``scheme`` may be a WebSocket's ``ws``/``wss``; None for a malformed Host."""
+    req_scheme = _ORIGIN_SCHEME_FOR.get(scheme.lower())
+    if req_scheme is None:
+        return None
+    parsed = _parse_host(host_header, req_scheme)
+    return None if parsed is None else parsed[1]

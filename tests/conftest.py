@@ -8,7 +8,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from starlette.testclient import TestClient as StarletteTestClient
 
+from fermiviewer.auth import TOKEN_HEADER
 from fermiviewer.devsamples import corpus_root
 from fermiviewer.server import ALLOWED_HOSTS
 
@@ -28,6 +30,25 @@ ML_ROOT = corpus_root()
 # of a per-file fixture or per-request header. Production's default set
 # (127.0.0.1/localhost/::1) never includes "testserver".
 ALLOWED_HOSTS.add("testserver")
+
+
+# Every /api route but /api/health needs the app's per-launch API token
+# (fermiviewer.auth). The suite builds ~100 ``TestClient(create_app())``s, so —
+# like the Host set above — authentication is added here, once, for all of
+# them: each TestClient over an app that has a token sends it in the header
+# programmatic callers use. ``test_api_auth.py`` drops the header to test the
+# refusals, so assertions about auth itself are not weakened.
+_starlette_test_client_init = StarletteTestClient.__init__
+
+
+def _authenticated_init(self: StarletteTestClient, app, *args, **kwargs) -> None:
+    _starlette_test_client_init(self, app, *args, **kwargs)
+    token = getattr(getattr(app, "state", None), "api_token", None)
+    if isinstance(token, str):
+        self.headers.setdefault(TOKEN_HEADER, token)
+
+
+StarletteTestClient.__init__ = _authenticated_init  # type: ignore[method-assign]
 
 
 @pytest.fixture(scope="session")

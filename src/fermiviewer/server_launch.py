@@ -28,10 +28,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from fermiviewer.auth import DEV_BOOTSTRAP_PATH, ensure_launch_token, launch_url
 from fermiviewer.netprobe import _bind, _health_ok
 
 if TYPE_CHECKING:
-    import uvicorn
+    pass
 
 __all__ = ["_open_browser_later", "_open_when_healthy", "_run_desktop", "_run_dev"]
 
@@ -119,23 +120,19 @@ def _run_desktop() -> None:
         return
 
     # Bind up front so a taken port is a clean branch, not a crashed server
-    # thread: reuse our own healthy instance (point the window at it), or
-    # refuse a foreign app instead of hanging 30 s on a dead window.
+    # thread. Whatever holds it — a foreign app, or another FermiViewer whose
+    # per-launch API token this process cannot know — is refused, never
+    # adopted (docs/api_auth.md).
     sock = _bind(_srv._HOST, _srv._PORT)
-    server: uvicorn.Server | None = None
-    t: threading.Thread | None = None
     if sock is None:
-        if not _health_ok(_srv._HOST, _srv._PORT):
-            print(f"port {_srv._PORT} is in use by another app — close it and retry")
-            return
-    else:
-        server = uvicorn.Server(
-            uvicorn.Config(_srv.app, host=_srv._HOST, port=_srv._PORT, log_level="warning")
-        )
-        _srv._server = server
-        s = sock  # bound socket handed to uvicorn — closes the bind race
-        t = threading.Thread(target=lambda: server.run(sockets=[s]), daemon=True)
-        t.start()
+        print(f"port {_srv._PORT} is in use by another app — close it and retry")
+        return
+    server = uvicorn.Server(
+        uvicorn.Config(_srv.app, host=_srv._HOST, port=_srv._PORT, log_level="warning")
+    )
+    _srv._server = server
+    t = threading.Thread(target=lambda: server.run(sockets=[sock]), daemon=True)
+    t.start()
 
     # wait for the server to bind before pointing the window at it, else
     # the webview shows a connection-refused page and never retries
@@ -146,7 +143,8 @@ def _run_desktop() -> None:
     try:
         webview.create_window(
             "FermiViewer",
-            f"http://{_srv._HOST}:{_srv._PORT}",
+            # the launch URL: the index trades its token for the HttpOnly cookie
+            launch_url(f"http://{_srv._HOST}:{_srv._PORT}", _srv.app.state.api_token),
             width=1440,
             height=920,
             min_size=(1024, 700),
@@ -160,10 +158,8 @@ def _run_desktop() -> None:
     except Exception as e:
         print(f"--desktop: {_WEBVIEW_BACKEND_HINT}\n(error: {e})")
     finally:
-        if server is not None:
-            server.should_exit = True
-        if t is not None:
-            t.join(timeout=5)
+        server.should_exit = True
+        t.join(timeout=5)
 
 
 def _run_dev() -> None:
@@ -186,8 +182,16 @@ def _run_dev() -> None:
     from fermiviewer.security import DEV_VITE_PORT_ENV
 
     os.environ[DEV_VITE_PORT_ENV] = "5173"
+    # Per-launch API token, exported (not just held) so the reloader
+    # subprocess builds its app with the SAME token the browser's cookie holds.
+    # Vite serves the index here, so the browser opens the dev-only bootstrap
+    # route instead: Vite proxies it to the API, which sets the cookie on the
+    # Vite origin and sends the page on to "/".
+    token = ensure_launch_token()
     vite = subprocess.Popen([npm, "run", "dev"], cwd=frontend)
-    _open_browser_later("http://localhost:5173", delay=2.0)
+    bootstrap = launch_url("http://localhost:5173", token, DEV_BOOTSTRAP_PATH)
+    print(f"FermiViewer dev UI -> {bootstrap}")
+    _open_browser_later(bootstrap, delay=2.0)
     try:
         uvicorn.run(
             "fermiviewer.server:app", host=_HOST, port=_PORT, reload=True
