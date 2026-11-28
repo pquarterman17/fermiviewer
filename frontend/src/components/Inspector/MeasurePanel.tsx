@@ -9,6 +9,7 @@ import {
   measureProfile,
   type ProfileReduce,
 } from "../../lib/api";
+import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { computeMeasureStats } from "../../lib/measureStats";
 import { fuzzy } from "../../lib/fuzzy";
 import { refreshPersistedResults } from "../../lib/persistedResultActions";
@@ -53,6 +54,8 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
   const overlay = useViewer((s) => s.overlay);
   const setOverlay = useViewer((s) => s.setOverlay);
   const setProfile = useStageInfo((s) => s.setProfile);
+  // Latest click wins, and a change of active image drops what is in flight.
+  const profileReq = useLatestRequest(activeId);
   const setStatus = useViewer((s) => s.setStatus);
   const tilt = useViewer((s) =>
     s.activeId ? (s.tilts[s.activeId] ?? null) : null,
@@ -94,9 +97,14 @@ export default function MeasurePanel({ toolList = true }: { toolList?: boolean }
     setSelected(m.id);
     if (m.kind === "profile") {
       const px = m.pts.map((p) => ({ x: p.x * img.w, y: p.y * img.h }));
+      const lease = profileReq.begin();
       measureProfile(activeId, px[0], px[1], m.width ?? 1, tilt, profileReduce)
-        .then((r) => setProfile({ ...r, measureId: m.id }))
-        .catch((e: Error) => setStatus(e.message));
+        .then((r) => {
+          if (lease.isCurrent()) setProfile({ ...r, measureId: m.id });
+        })
+        .catch((e: Error) => {
+          if (lease.isCurrent()) setStatus(e.message);
+        });
     }
   };
 
