@@ -52,7 +52,7 @@ describe("prefsServerSync", () => {
     const calls = mockFetch({});
     expect(await startPrefsServerSync()).toBe("migrated");
     const put = calls.find((c) => c.method === "PUT")!;
-    expect(JSON.parse(put.body!).slots.fv_prefs.accent).toBe("rose");
+    expect(JSON.parse(put.body!).merge.fv_prefs.accent).toBe("rose");
   });
 
   it("an empty browser and empty server sends nothing", async () => {
@@ -88,7 +88,7 @@ describe("prefsServerSync", () => {
     await vi.advanceTimersByTimeAsync(PREFS_PUT_DEBOUNCE_MS + 10);
     const puts = calls.filter((c) => c.method === "PUT");
     expect(puts).toHaveLength(1);
-    const sent = JSON.parse(puts[0].body!).slots.fv_prefs;
+    const sent = JSON.parse(puts[0].body!).merge.fv_prefs;
     expect(sent.accent).toBe("ocean");
     expect(sent.density).toBe("comfy");
   });
@@ -243,5 +243,30 @@ describe("prefsServerSync", () => {
       theme: "light",
       accent: "amber",
     });
+  });
+
+  it("sends only the changed keys, so another origin's newer values survive", async () => {
+    vi.useFakeTimers();
+    // a fake server that applies both PUT shapes, as the real one does
+    let server: Record<string, unknown> = { ...DEFAULTS, accent: "amber", density: "regular" };
+    const bodies: { merge?: Record<string, Record<string, unknown>> }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init?: RequestInit) => {
+        if (!init?.method) return { ok: true, json: async () => ({ slots: { fv_prefs: server } }) };
+        const body = JSON.parse(init.body as string);
+        bodies.push(body);
+        if (body.slots?.fv_prefs) server = body.slots.fv_prefs;
+        if (body.merge?.fv_prefs) server = { ...server, ...body.merge.fv_prefs };
+        return { ok: true, json: async () => ({ slots: { fv_prefs: server } }) };
+      }),
+    );
+    await startPrefsServerSync(); // this origin now holds accent=amber
+    server = { ...server, accent: "teal" }; // the other origin changes accent meanwhile
+    useViewer.getState().setDensity("comfy");
+    await vi.advanceTimersByTimeAsync(PREFS_PUT_DEBOUNCE_MS + 10);
+    expect(bodies).toHaveLength(1);
+    expect(Object.keys(bodies[0].merge!.fv_prefs)).toEqual(["density"]);
+    expect(server).toMatchObject({ accent: "teal", density: "comfy" });
   });
 });

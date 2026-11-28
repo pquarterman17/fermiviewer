@@ -12,8 +12,10 @@
 //    them once, so nobody loses settings when this ships.
 // 3. Offline. A failed GET (no backend, the test runner) leaves localStorage
 //    as the source; nothing is sent.
-// 4. Write-through. Later writes are PUT, debounced; `pagehide` flushes with
-//    `keepalive`.
+// 4. Write-through. Later writes are PUT, debounced, as a key-level merge of
+//    only the keys that changed since the server's copy (so a second origin's
+//    stale values for other keys cannot overwrite the first's); `pagehide`
+//    flushes with `keepalive`.
 
 import { loadPrefs, sanitizePrefs } from "./prefs";
 import { onPrefsWritten } from "./prefsEvents";
@@ -34,6 +36,9 @@ interface SyncState {
   online: boolean;
   applying: boolean;
   dirty: boolean;
+  /** The prefs as the server last held them (as far as we know): a PUT
+   *  sends only the keys that differ from it. */
+  baseline: Record<string, unknown>;
   retryMs: number;
   inflight: Promise<boolean> | null;
   timer: ReturnType<typeof setTimeout> | null;
@@ -56,17 +61,27 @@ function localSlot(): Record<string, unknown> | null {
  *  refused the body (4xx), so resending the same thing can never succeed. */
 type PutResult = "ok" | "retry" | "drop";
 
-async function put(keepalive = false): Promise<PutResult> {
-  const slot = localSlot();
-  if (!slot) return "ok";
+async function put(s: SyncState, keepalive = false): Promise<PutResult> {
+  // Key-level, not whole-slot: another origin (the busy-port fallback) may
+  // have changed other keys since we last looked, and our stale copy of those
+  // must not overwrite them. The server merges these keys into its slot.
+  const cur = loadPrefs() as unknown as Record<string, unknown>;
+  const changed: Record<string, unknown> = {};
+  for (const k of Object.keys(cur)) {
+    if (JSON.stringify(cur[k]) !== JSON.stringify(s.baseline[k])) changed[k] = cur[k];
+  }
+  if (Object.keys(changed).length === 0) return "ok";
   try {
     const res = await fetch(PREFS_ENDPOINT, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slots: { [SLOT]: slot } }),
+      body: JSON.stringify({ merge: { [SLOT]: changed } }),
       keepalive,
     });
-    if (res.ok) return "ok";
+    if (res.ok) {
+      s.baseline = { ...s.baseline, ...changed };
+      return "ok";
+    }
     return res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429
       ? "drop"
       : "retry";
@@ -86,7 +101,7 @@ function flush(keepalive = false): Promise<boolean> {
   }
   if (!s.dirty || !s.online) return Promise.resolve(true);
   s.dirty = false;
-  const run = put(keepalive).then((r) => {
+  const run = put(s, keepalive).then((r) => {
     s.inflight = null;
     if (r === "ok") {
       s.retryMs = 0;
@@ -144,6 +159,7 @@ export async function startPrefsServerSync(): Promise<HydrateOutcome> {
     online: false,
     applying: false,
     dirty: false,
+    baseline: {},
     retryMs: 0,
     inflight: null,
     timer: null,
@@ -202,7 +218,12 @@ export async function startPrefsServerSync(): Promise<HydrateOutcome> {
         }
       }
       applyServerSlot(merged);
-      if (!changedBeforeHydrate) return "server";
+      if (!changedBeforeHydrate) {
+        s.baseline = loadPrefs() as unknown as Record<string, unknown>;
+        return "server";
+      }
+      // the early changes are the only difference from the server copy
+      s.baseline = sanitizePrefs(held) as unknown as Record<string, unknown>;
       s.hydrated = true;
       s.dirty = true;
       await flush();
@@ -212,6 +233,7 @@ export async function startPrefsServerSync(): Promise<HydrateOutcome> {
     s.hydrated = true; // whatever happened above, write-through must come alive
   }
   if (!localSlot()) return "empty";
+  s.baseline = {}; // the server holds nothing: upload every key once
   s.dirty = true; // the migration goes through flush so a failure is retried too
   await flush();
   return held ? "server" : "migrated";
