@@ -73,4 +73,29 @@ describe("DiffractionWorkshop navigation", () => {
     expect(screen.getByDisplayValue("200")).toBeVisible();
     expect(screen.getByDisplayValue("300")).toBeVisible();
   });
+
+  it("gives the task tabs a roving tabindex, arrow/Home/End keys and a labelled panel", () => {
+    useViewer.getState().ingest([patternMeta()]);
+    useViewer.getState().setActive("pattern");
+    render(<DiffractionWorkshop />);
+    const tab = (n: string) => screen.getByRole("tab", { name: n });
+    expect(tab("Index")).toHaveAttribute("tabindex", "0");
+    expect(tab("Calibrate")).toHaveAttribute("tabindex", "-1");
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveAttribute("id", tab("Index").getAttribute("aria-controls"));
+    expect(panel).toHaveAttribute("aria-labelledby", tab("Index").id);
+
+    tab("Index").focus();
+    fireEvent.keyDown(tab("Index"), { key: "ArrowRight" });
+    expect(tab("Calibrate")).toHaveFocus();
+    expect(tab("Calibrate")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Calibrate")).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", tab("Calibrate").id);
+    fireEvent.keyDown(tab("Calibrate"), { key: "End" });
+    expect(tab("Simulate")).toHaveFocus();
+    fireEvent.keyDown(tab("Simulate"), { key: "ArrowRight" });
+    expect(tab("Index")).toHaveFocus();
+    fireEvent.keyDown(tab("Index"), { key: "ArrowLeft" });
+    expect(tab("Simulate")).toHaveFocus();
+  });
 });

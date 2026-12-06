@@ -73,6 +73,21 @@
   flex: 1;
 }
 
+/* A long status message ("load failed: …") truncates with an ellipsis (full
+   text in its title) instead of pushing the readouts off the bar; every other
+   segment keeps its natural width. */
+.fvd-statusbar > * {
+  flex-shrink: 0;
+}
+
+.fvd-statusbar > .fvd-statusbar-msg {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ── status-bar image cycler: ‹ 3 / 12 › prev/next ── */
 .fvd-imgnav {
   display: inline-flex;

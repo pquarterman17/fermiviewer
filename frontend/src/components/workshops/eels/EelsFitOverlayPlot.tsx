@@ -16,6 +16,7 @@ import type {
   Spectrum,
 } from "../../../lib/api";
 import { sigmaBand } from "../../../lib/charts/sigmaBand";
+import { useDrawColor } from "../../../lib/useDrawColor";
 import PlotContextSurface from "../../plots/PlotContextSurface";
 import { KNOWN_EDGES } from "./eelsEdges";
 
@@ -34,6 +35,7 @@ export default function EelsFitOverlayPlot({
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
+  const draw = useDrawColor();
 
   useEffect(() => {
     const host = hostRef.current;
@@ -52,7 +54,7 @@ export default function EelsFitOverlayPlot({
       fit.background.length === spectrum.energy.length &&
       fit.signal.length === spectrum.energy.length
     ) {
-      series.push({ label: "background", stroke: "#d97706", width: 1 });
+      series.push({ label: "background", stroke: draw("#d97706"), width: 1 });
       series.push({ label: "signal", stroke: accent, width: 1.5 });
       (data as unknown as number[][]).push(fit.background, fit.signal);
     }
@@ -62,7 +64,7 @@ export default function EelsFitOverlayPlot({
       series.push({ label: "model", stroke: accent, width: 1.5, dash: [4, 2] });
       series.push({
         label: "bg (fit)",
-        stroke: "#d97706",
+        stroke: draw("#d97706"),
         width: 1,
         dash: [2, 2],
       });
@@ -74,7 +76,7 @@ export default function EelsFitOverlayPlot({
       fitResult.edges.forEach((ed, k) => {
         series.push({
           label: ed.element,
-          stroke: palette[k % palette.length],
+          stroke: draw(palette[k % palette.length]),
           width: 1,
         });
         (data as unknown as number[][]).push(ed.curve);
@@ -146,7 +148,7 @@ export default function EelsFitOverlayPlot({
       plotRef.current?.destroy();
       plotRef.current = null;
     };
-  }, [spectrum, fit, fitResult, showEdges, elementFilter]);
+  }, [spectrum, fit, fitResult, showEdges, elementFilter, draw]);
 
   return (
     <PlotContextSurface

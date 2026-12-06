@@ -13,6 +13,34 @@ commit list.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
+## [0.12.2] - 2026-12-06
+
+Fixes and small features ported from the sibling app quantized, plus
+keyboard editing of polygon measures.
+
+### Added
+- **Keyboard editing of polygon and lasso measures.** With one selected,
+  arrows nudge it (Shift = 10 px, kept inside the image); `[` / `]` pick a
+  corner and arrows move just that corner; `I` inserts a corner, Delete
+  removes one (never below three); Esc clears the corner selection first. A
+  run of nudges undoes in one step. Listed in the shortcuts sheet.
+- **Fit-quality warning.** EELS and EDS fits that report success but leave a
+  systematic pattern in their residuals now show "Fit may be poor". The fit
+  responses gain `residual_lag1`, `systematic_residual` and `fit_at_bounds`.
+- **Loading sign** on the image area while a large file opens.
+- Workshop tab strips (Diffraction, Elemental, AFM) respond to the arrow keys,
+  Home and End.
+
+### Fixed
+- Clicking a spectrum energy-window edge without dragging no longer
+  recomputes the EDS map or moves a locked window.
+- Pale element colours (Ag, Mn, S, Ca, Si) stay readable as plot lines on the
+  light theme.
+- The export width, Preferences number fields and Regions seed fields no
+  longer snap back while you type.
+- Long status messages are cut off with "…" instead of pushing the readouts
+  off the status bar; the full text shows on hover.
+
 ## [0.12.1] - 2026-11-28
 
 First published build of these changes: v0.12.0 was tagged, but its release

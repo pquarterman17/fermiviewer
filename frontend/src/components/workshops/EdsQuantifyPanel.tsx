@@ -22,6 +22,7 @@ import { formatPlusMinus } from "../../lib/formatUncertainty";
 import { useLatestRequest } from "../../hooks/useLatestRequest";
 import { useViewer } from "../../store/viewer";
 import { useResultWorkflow } from "../../store/resultWorkflow";
+import { useDrawColor } from "../../lib/useDrawColor";
 import PlotContextSurface from "../plots/PlotContextSurface";
 
 /** Per-element at% line plot for the composition profile (#46/A4), each line
@@ -33,6 +34,7 @@ export function CompProfilePlot({ r }: { r: CompositionProfileResult }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const colors = useElementColors();
+  const draw = useDrawColor();
 
   useEffect(() => {
     const host = hostRef.current;
@@ -45,7 +47,7 @@ export function CompProfilePlot({ r }: { r: CompositionProfileResult }) {
     // whether bands get appended after them.
     const mainSeries: uPlot.Series[] = r.elements.map((el) => ({
       label: el,
-      stroke: colors(el),
+      stroke: draw(colors(el)),
       width: 1.5,
       points: { show: false },
     }));
@@ -58,7 +60,7 @@ export function CompProfilePlot({ r }: { r: CompositionProfileResult }) {
       r.elements.forEach((el, i) => {
         const hiIdx = 1 + n + bandSeries.length;
         const loIdx = hiIdx + 1;
-        const cfg = sigmaBand(r.atomic_pct[i], sigmaRows[i], colors(el), hiIdx, loIdx, {
+        const cfg = sigmaBand(r.atomic_pct[i], sigmaRows[i], draw(colors(el)), hiIdx, loIdx, {
           label: `${el} ±1σ`,
         });
         bandSeries.push(...cfg.series);
@@ -102,7 +104,7 @@ export function CompProfilePlot({ r }: { r: CompositionProfileResult }) {
       plotRef.current?.destroy();
       plotRef.current = null;
     };
-  }, [r, colors]);
+  }, [r, colors, draw]);
 
   return (
     <PlotContextSurface

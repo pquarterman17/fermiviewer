@@ -11,9 +11,10 @@
 // resolveSpectralModality (metadata → filename → format → energy range) and
 // re-routable from the badge for an ambiguous one.
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import type { EdsQuantResult } from "../../lib/api";
+import { onTabListKeyDown } from "../../lib/tabListKeys";
 import {
   resolveSpectralModality,
   saveSpectralModality,
@@ -54,6 +55,7 @@ export default function ElementalWorkshop() {
     s.activeId ? (s.images[s.activeId] ?? null) : null,
   );
   const [tab, setTab] = useState<Tab>("maps");
+  const tabsId = useId();
   // Per image, defaulting to the identified species (store/species.ts) —
   // it used to be component state seeded with "Fe, O", so Model fit always
   // fitted Fe and O and reopening the workspace forgot the user's list.
@@ -126,12 +128,17 @@ export default function ElementalWorkshop() {
           className="fvd-eds-workspace-tabs"
           role="tablist"
           aria-label="Elemental Analysis"
+          onKeyDown={(e) => onTabListKeyDown(e, true)}
         >
           {visible.map(({ id, label }) => (
             <button
               key={id}
+              type="button"
+              id={`${tabsId}-tab-${id}`}
               role="tab"
               aria-selected={tab === id}
+              aria-controls={`${tabsId}-panel`}
+              tabIndex={(visible.some((t) => t.id === tab) ? tab : visible[0].id) === id ? 0 : -1}
               className={`fvd-eds-workspace-tab${tab === id ? " active" : ""}`}
               onClick={() => setTab(id)}
             >
@@ -156,6 +163,12 @@ export default function ElementalWorkshop() {
         </label>
       </div>
 
+      <div
+        className="fvd-tabpanel"
+        role="tabpanel"
+        id={`${tabsId}-panel`}
+        aria-labelledby={`${tabsId}-tab-${tab}`}
+      >
       {mapsNeedsCube ? (
         <div className="fvd-ws-note">
           Maps need a spectrum-image cube. Select one in the library, or use
@@ -197,6 +210,7 @@ export default function ElementalWorkshop() {
           )}
         </>
       )}
+      </div>
     </div>
   );
 }

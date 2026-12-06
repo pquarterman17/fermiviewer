@@ -3,7 +3,7 @@
 // matched-phase rings (port of drawMatchedRings.m), typed-d ring overlay,
 // and analysis-ROI drawing (rect / circle) to scope detect + index.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   DiffractionCalibrationPanel,
@@ -19,6 +19,7 @@ import {
   type IndexResult,
   type PhaseCandidate,
 } from "../../lib/api";
+import DiffractionTabs, { type WorkshopTab } from "./DiffractionTabs";
 import { useDiffractionCalibration } from "./diffraction/useDiffractionCalibration";
 import {
   committedRoiOverlay,
@@ -50,7 +51,6 @@ export { matchedSpotIndices } from "./diffraction/diffractionGeometry";
 
 const VIEW_W = 300;
 
-type WorkshopTab = "index" | "calibrate" | "simulate";
 
 export default function DiffractionWorkshop() {
   const activeId = useViewer((s) => s.activeId);
@@ -59,6 +59,7 @@ export default function DiffractionWorkshop() {
   );
   const setStatus = useViewer((s) => s.setStatus);
   const [tab, setTab] = useState<WorkshopTab>("index");
+  const tabsId = useId();
 
   const [minRadius, setMinRadius] = useState("10");
   const [threshold, setThreshold] = useState("0.05");
@@ -449,11 +450,8 @@ export default function DiffractionWorkshop() {
         )}
       </div>
 
-      <div className="fvd-seg" role="tablist" aria-label="Diffraction tasks">
-        <button className={`fvd-seg-btn${tab === "index" ? " active" : ""}`} role="tab" aria-selected={tab === "index"} onClick={() => setTab("index")}>Index</button>
-        <button className={`fvd-seg-btn${tab === "calibrate" ? " active" : ""}`} role="tab" aria-selected={tab === "calibrate"} onClick={() => setTab("calibrate")}>Calibrate</button>
-        <button className={`fvd-seg-btn${tab === "simulate" ? " active" : ""}`} role="tab" aria-selected={tab === "simulate"} onClick={() => setTab("simulate")}>Simulate</button>
-      </div>
+      <DiffractionTabs tab={tab} onSelect={setTab} idBase={tabsId} />
+      <div className="fvd-tabpanel" role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-tab-${tab}`}>
       {tab === "index" && (
         <DiffractionIndexPanel
           minRadius={minRadius} setMinRadius={setMinRadius}
@@ -490,6 +488,7 @@ export default function DiffractionWorkshop() {
           simZa={simZa} setSimZa={setSimZa} simulate={simulate} busy={busy}
           simResult={simResult} />
       )}
+      </div>
     </div>
   );
 }

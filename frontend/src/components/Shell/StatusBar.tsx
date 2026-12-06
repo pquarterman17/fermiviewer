@@ -27,7 +27,12 @@ export default function StatusBar() {
 
   return (
     <footer className="fvd-statusbar">
-      <span role="status" aria-live="polite">
+      <span
+        className="fvd-statusbar-msg"
+        role="status"
+        aria-live="polite"
+        title={status || undefined}
+      >
         {status}
       </span>
       {sessionExpired && (

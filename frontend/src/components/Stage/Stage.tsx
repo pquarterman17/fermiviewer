@@ -54,6 +54,7 @@ import {
 } from "./stageFinalizers";
 import { defaultStageView, fitAndReseedScale } from "./stageScaleLock";
 import { transformU16, WHEEL_K, type Pt } from "./stageUtils";
+import StageLoadingSign from "./StageLoadingSign";
 import { useStageImageLoad } from "./useStageImageLoad";
 import { useStagePointers, type StagePointersCtx } from "./useStagePointers";
 
@@ -184,7 +185,7 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, handle) {
   // ── load active image (raw uint16 → GPU) ──
   // Owns the fetch, the GPU upload and the first-load display seeding; it
   // re-fetches when the stack frame index changes.
-  useStageImageLoad({
+  const loading = useStageImageLoad({
     glRef,
     rasterRef,
     setImgSize,
@@ -488,6 +489,7 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, handle) {
         />
       )}
 
+      <StageLoadingSign loading={loading} />
       {!activeId && <EmptyStage />}
       {rasterless && (
         <div className="fvd-stage-empty">

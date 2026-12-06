@@ -38,3 +38,34 @@ def test_degenerate_ss_tot_returns_zero_not_nan() -> None:
 def test_mismatched_lengths_raise() -> None:
     with pytest.raises(ValueError):
         r_squared(np.array([1.0, 2.0]), np.array([1.0]))
+
+
+# ── residual diagnostics (systematic-misfit flag) ───────────────────
+
+from fermiviewer.calc.fit_quality import (  # noqa: E402
+    SYSTEMATIC_LAG1,
+    fit_diagnostics,
+    residual_lag1,
+)
+
+
+def test_lag1_of_white_noise_is_small_and_of_a_ramp_is_high() -> None:
+    rng = np.random.default_rng(0)
+    assert abs(residual_lag1(rng.normal(size=500))) < 0.2
+    assert residual_lag1(np.linspace(-1, 1, 200)) > 0.9
+
+
+def test_lag1_degenerate_inputs_are_nan() -> None:
+    assert np.isnan(residual_lag1(np.array([1.0, 2.0])))
+    assert np.isnan(residual_lag1(np.zeros(10)))
+
+
+def test_fit_diagnostics_json_safe_and_flags_threshold() -> None:
+    d = fit_diagnostics(float("nan"), False)
+    assert d == {
+        "residual_lag1": None, "systematic_residual": False, "fit_at_bounds": False,
+    }
+    hi = fit_diagnostics(SYSTEMATIC_LAG1 + 0.1, True)
+    assert hi["systematic_residual"] is True
+    assert hi["fit_at_bounds"] is True
+    assert fit_diagnostics(SYSTEMATIC_LAG1 - 0.1, False)["systematic_residual"] is False

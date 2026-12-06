@@ -69,6 +69,41 @@ describe("attachWindowGestures", () => {
     expect(plot.over.style.cursor).toBe("");
   });
 
+  it("commits nothing for a click that moved nothing", () => {
+    fireEvent.mouseDown(plot.over, { clientX: 69, button: 0 });
+    fireEvent.mouseUp(document);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(plot.over.style.cursor).toBe("");
+  });
+
+  it("commits nothing when the drag ends back at the start", () => {
+    fireEvent.mouseDown(plot.over, { clientX: 70, button: 0 });
+    fireEvent.mouseMove(document, { clientX: 80 });
+    fireEvent.mouseMove(document, { clientX: 70 });
+    fireEvent.mouseUp(document);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("commits once for a real drag", () => {
+    fireEvent.mouseDown(plot.over, { clientX: 69, button: 0 });
+    fireEvent.mouseMove(document, { clientX: 75 });
+    fireEvent.mouseMove(document, { clientX: 80 });
+    fireEvent.mouseUp(document);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("redraws on release so an unchanged or refused commit snaps back", () => {
+    const redraw = vi.fn();
+    plot.redraw = redraw;
+    fireEvent.mouseDown(plot.over, { clientX: 69, button: 0 });
+    fireEvent.mouseUp(document);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    fireEvent.mouseDown(plot.over, { clientX: 69, button: 0 });
+    fireEvent.mouseMove(document, { clientX: 80 });
+    fireEvent.mouseUp(document);
+    expect(redraw).toHaveBeenCalledTimes(2);
+  });
+
   it("slides the body from the grab point", () => {
     fireEvent.mouseDown(plot.over, { clientX: 50, button: 0 });
     expect(uplotSpy).not.toHaveBeenCalled();

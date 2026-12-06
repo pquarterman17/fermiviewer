@@ -479,3 +479,12 @@
   border-radius: var(--radius);
   box-shadow: 0 0 0 2px var(--accent);
 }
+
+/* role="tabpanel" wrapper inside a workshop: lays its children out exactly as
+   the .fvd-ws column did before the panel element existed. */
+.fvd-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pad);
+  min-width: 0;
+}

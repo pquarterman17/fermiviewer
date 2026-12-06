@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { COLORMAP_NAMES, setCustomColormap } from "../../lib/colormaps";
 import { DEFAULTS, loadPrefs, sanitizePrefs, savePrefs, type Prefs } from "../../lib/prefs";
 import { useViewer } from "../../store/viewer";
+import NumField from "../Inspector/NumField";
 import { AccentSwatches } from "./AppearanceControls";
 import ModalDialog from "./ModalDialog";
 import { useAppearancePreview } from "./useAppearancePreview";
@@ -472,17 +473,14 @@ function Num({
   onChange: (v: number) => void;
 }) {
   return (
-    <input
-      type="number"
-      style={{ width: 64 }}
+    <NumField
+      value={value}
       min={min}
       max={max}
       step={step}
-      value={value}
-      onChange={(e) => {
-        const v = Number(e.target.value);
-        if (!Number.isNaN(v)) onChange(v);
-      }}
+      width={64}
+      normalize={(v) => Math.min(max, Math.max(min, v))}
+      onCommit={onChange}
     />
   );
 }

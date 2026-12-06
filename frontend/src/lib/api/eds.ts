@@ -56,6 +56,13 @@ export interface EdsContinuumResult {
   absorption: number;
   reduced_chi2: number;
   success: boolean;
+  /** Additive residual diagnostics (calc/fit_quality.fit_diagnostics).
+   *  `systematic_residual` = lag-1 autocorrelation of the residuals > 0.5:
+   *  the optimiser may report `success` yet sit in a poor minimum. Optional
+   *  so older payloads still type-check. */
+  residual_lag1?: number | null;
+  systematic_residual?: boolean;
+  fit_at_bounds?: boolean;
 }
 
 /** Fit the Kramers bremsstrahlung continuum to the summed spectrum,
@@ -122,6 +129,13 @@ export interface EdsPeakfitResult {
    *  full `spectrum`/`model` arrays above. */
   r_squared: number;
   success: boolean;
+  /** Additive residual diagnostics (calc/fit_quality.fit_diagnostics).
+   *  `systematic_residual` = lag-1 autocorrelation of the residuals > 0.5:
+   *  the optimiser may report `success` yet sit in a poor minimum. Optional
+   *  so older payloads still type-check. */
+  residual_lag1?: number | null;
+  systematic_residual?: boolean;
+  fit_at_bounds?: boolean;
   /** Per-point 1σ of the total fitted model (delta method, same length as
    *  `energy`/`model` above); `null` when the fit covariance was unusable.
    *  Served rather than derived client-side — see EelsFitResult's

@@ -48,7 +48,7 @@ from fermiviewer.calc.eds_zeta import (
     zeta_uncertainty,
 )
 from fermiviewer.calc.energy_units import to_kev
-from fermiviewer.calc.fit_quality import r_squared
+from fermiviewer.calc.fit_quality import fit_diagnostics, r_squared
 from fermiviewer.datastruct import SPECTRAL_KINDS, DataStruct
 from fermiviewer.ops._envelopes import nan_none, output, scalar
 from fermiviewer.ops._parsing import parse_windows, split_csv
@@ -167,6 +167,7 @@ def _eds_continuum(ds: DataStruct, params: dict[str, Any]) -> OpResult:
                 "coefficients": {"amp": fit.amp, "absorption": fit.absorption},
                 "reduced_chi2": fit.fit.reduced_chi2,
                 "success": fit.fit.success,
+                **fit_diagnostics(fit.fit.residual_lag1, fit.fit.fit_at_bounds),
                 "x_fit": energy.tolist(),
                 "y_fit": fit.continuum.tolist(),
             },
@@ -352,6 +353,7 @@ def _eds_zeta(ds: DataStruct, params: dict[str, Any]) -> OpResult:
         "reduced_chi2": pf.fit.reduced_chi2,
         "r_squared": r_squared(spectrum, pf.fit.model),
         "success": pf.fit.success,
+        **fit_diagnostics(pf.fit.residual_lag1, pf.fit.fit_at_bounds),
     }
     # model-confidence band: present ONLY when the covariance was usable
     # (absent — not null — mirroring the route's null via §5 omission)

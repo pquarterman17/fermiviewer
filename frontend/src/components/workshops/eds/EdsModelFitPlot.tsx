@@ -14,6 +14,7 @@ import type {
 } from "../../../lib/api";
 import { sigmaBand } from "../../../lib/charts/sigmaBand";
 import { useElementColors } from "../../../lib/elemental/elementColors";
+import { useDrawColor } from "../../../lib/useDrawColor";
 import PlotContextSurface from "../../plots/PlotContextSurface";
 
 const MARK_COLOR: Record<EdsArtifactMark["status"], string> = {
@@ -34,6 +35,7 @@ export default function EdsModelFitPlot({
   const hostRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
   const colors = useElementColors();
+  const draw = useDrawColor();
 
   useEffect(() => {
     const host = hostRef.current;
@@ -46,23 +48,23 @@ export default function EdsModelFitPlot({
 
     const series: uPlot.Series[] = [
       { label: "E (keV)" },
-      { label: "spectrum", stroke: "#9ca3af", width: 1, points: { show: false } },
+      { label: "spectrum", stroke: draw("#9ca3af"), width: 1, points: { show: false } },
     ];
     const data: (number | null)[][] = [base.energy, base.spectrum];
     const bands: uPlot.Band[] = [];
 
     if (cont) {
-      series.push({ label: "continuum", stroke: "#d97706", width: 1.5, points: { show: false } });
+      series.push({ label: "continuum", stroke: draw("#d97706"), width: 1.5, points: { show: false } });
       data.push(cont.continuum);
     }
     if (peakfit) {
-      series.push({ label: "model", stroke: MODEL_COLOR, width: 1.5, dash: [4, 2], points: { show: false } });
+      series.push({ label: "model", stroke: draw(MODEL_COLOR), width: 1.5, dash: [4, 2], points: { show: false } });
       data.push(peakfit.model);
       peakfit.elements.forEach((el) => {
         if (!el.curve) return;
         series.push({
           label: el.symbol,
-          stroke: colors(el.symbol),
+          stroke: draw(colors(el.symbol)),
           width: 1,
           points: { show: false },
         });
@@ -76,7 +78,7 @@ export default function EdsModelFitPlot({
         const hiIdx = series.length;
         const loIdx = hiIdx + 1;
         const cfg = sigmaBand(
-          peakfit.model, peakfit.model_sigma, MODEL_COLOR, hiIdx, loIdx,
+          peakfit.model, peakfit.model_sigma, draw(MODEL_COLOR), hiIdx, loIdx,
           { label: "model ±1σ" },
         );
         series.push(...cfg.series);
@@ -142,7 +144,7 @@ export default function EdsModelFitPlot({
       plotRef.current?.destroy();
       plotRef.current = null;
     };
-  }, [cont, peakfit, colors]);
+  }, [cont, peakfit, colors, draw]);
 
   return (
     <PlotContextSurface

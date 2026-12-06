@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EdsPeakfitResult } from "../../../lib/api";
@@ -30,6 +30,7 @@ const mock = vi.hoisted(() => {
 });
 vi.mock("uplot", () => ({ default: mock.Plot }));
 
+import { useViewer } from "../../../store/viewer";
 import EdsModelFitPlot from "./EdsModelFitPlot";
 
 const PEAKFIT: EdsPeakfitResult = {
@@ -110,5 +111,36 @@ describe("EdsModelFitPlot", () => {
     const [hi, lo] = bands[0].series;
     expect(data[hi]).toEqual([10, 20.5, 33]); // model + sigma
     expect(data[lo]).toEqual([8, 17.5, 29]); // model - sigma
+  });
+
+  describe("pale element colours", () => {
+    const AG: EdsPeakfitResult = {
+      ...PEAKFIT,
+      elements: [{ ...PEAKFIT.elements[0], symbol: "Ag" }],
+    };
+    const agStroke = () =>
+      (mock.state.options.series as Series[]).find((s) => s.label === "Ag")
+        ?.stroke;
+
+    it("draws Ag (#cbd5e1) darker than its swatch on the light theme, raw on dark", () => {
+      act(() => useViewer.setState({ theme: "dark" }));
+      render(<EdsModelFitPlot cont={null} peakfit={AG} />);
+      expect(agStroke()).toBe("#cbd5e1");
+
+      act(() => useViewer.setState({ theme: "light" }));
+      const { unmount } = render(<EdsModelFitPlot cont={null} peakfit={AG} />);
+      expect(agStroke()).not.toBe("#cbd5e1");
+      unmount();
+      act(() => useViewer.setState({ theme: "dark" }));
+    });
+
+    it("re-strokes live when the theme switches", () => {
+      act(() => useViewer.setState({ theme: "dark" }));
+      render(<EdsModelFitPlot cont={null} peakfit={AG} />);
+      expect(agStroke()).toBe("#cbd5e1");
+      act(() => useViewer.setState({ theme: "light" }));
+      expect(agStroke()).not.toBe("#cbd5e1");
+      act(() => useViewer.setState({ theme: "dark" }));
+    });
   });
 });

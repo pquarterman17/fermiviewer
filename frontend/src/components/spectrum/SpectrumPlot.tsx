@@ -46,6 +46,7 @@ import type { PeakMarker } from "../../lib/eds/peakMarkers";
 import type { EnergyWindow, SpeciesWindows } from "../../lib/spectrum/species";
 import { zoomAbout, type XRange } from "../../lib/spectrum/zoomRange";
 import { formatCountTick } from "../../lib/edsSpectrumDisplay";
+import { useDrawColor } from "../../lib/useDrawColor";
 import PlotContextSurface from "../plots/PlotContextSurface";
 import { attachWindowGestures } from "./spectrumWindowGestures";
 
@@ -118,6 +119,9 @@ export default function SpectrumPlot({
   const plotRef = useRef<uPlot | null>(null);
   const shiftDragRef = useRef(false);
   const elementColors = useElementColors();
+  const draw = useDrawColor();
+  const drawRef = useRef(draw);
+  drawRef.current = draw;
 
   // Live inputs the plot's own handlers and draw hook read. Assigning on every
   // render keeps them current without making them build-effect dependencies.
@@ -167,7 +171,7 @@ export default function SpectrumPlot({
       { label: `E (${spec.units})` },
       {
         label: logScale ? "log₁₀(counts + 1)" : "Counts",
-        stroke: "#8b5cf6",
+        stroke: draw("#8b5cf6"),
         width: 1,
         points: { show: false },
       },
@@ -181,7 +185,7 @@ export default function SpectrumPlot({
     for (const overlay of overlays) {
       seriesConfig.push({
         label: overlay.label,
-        stroke: overlay.color,
+        stroke: draw(overlay.color),
         width: 1.25,
         ...(overlay.dash ? { dash: overlay.dash } : {}),
       });
@@ -289,8 +293,9 @@ export default function SpectrumPlot({
                 const mx = u2.valToPos(m.energyKev, "x") + u2.bbox.left;
                 if (mx < u2.bbox.left || mx > u2.bbox.left + u2.bbox.width)
                   continue;
-                const accent =
-                  m.kind === "selected" ? color(m.symbol) : "#9ca3af";
+                const accent = drawRef.current(
+                  m.kind === "selected" ? color(m.symbol) : "#9ca3af",
+                );
                 ctx.save();
                 ctx.strokeStyle = accent;
                 ctx.lineWidth = m.kind === "selected" ? 1.5 : 1;
@@ -369,7 +374,7 @@ export default function SpectrumPlot({
       u.destroy();
       plotRef.current = null;
     };
-  }, [spec, label, height, logScale, overlays]);
+  }, [spec, label, height, logScale, overlays, draw]);
 
   // Apply an externally-driven view (zoom bar, pinned region, wheel). A change
   // that originated inside uPlot already matches, so this is a no-op for it and
@@ -388,7 +393,7 @@ export default function SpectrumPlot({
   // Overlay-only inputs: repaint the existing canvas, never rebuild the plot.
   useEffect(() => {
     plotRef.current?.redraw?.(false);
-  }, [eLo, eHi, background, markers, elementColors]);
+  }, [eLo, eHi, background, markers, elementColors, draw]);
 
   return (
     <PlotContextSurface

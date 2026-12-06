@@ -26,6 +26,7 @@ import { formatPlusMinus } from "../../lib/formatUncertainty";
 import { edsFitReportToCsv } from "../../lib/spectrum/fitReport";
 import { useViewer } from "../../store/viewer";
 import EdsModelFitPlot from "./eds/EdsModelFitPlot";
+import { FitPoorWarning } from "./FitPoorWarning";
 
 type Background = "none" | "linear" | "bremsstrahlung";
 type QuantMethod = "cl" | "zeta";
@@ -325,6 +326,12 @@ export default function EdsModelFit({
           {peakfit.r_squared.toFixed(3)}
           {peakfit.success ? "" : " · (not converged)"}
         </div>
+      )}
+      {peakfit && (
+        <FitPoorWarning
+          systematic={peakfit.systematic_residual}
+          lag1={peakfit.residual_lag1}
+        />
       )}
 
       {zetaQuant && (

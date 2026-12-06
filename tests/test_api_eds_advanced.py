@@ -166,6 +166,11 @@ def test_peakfit_r_squared_lower_with_missing_background(client, cube_id) -> Non
     }).json()
     assert bad["r_squared"] <= 1.0 + 1e-9
     assert bad["r_squared"] < good["r_squared"] - 0.3
+    # a leftover continuum is structure in the residuals: flagged, while
+    # `success` keeps meaning "optimiser converged" only
+    assert bad["systematic_residual"] is True
+    assert bad["residual_lag1"] > 0.5
+    assert good["systematic_residual"] is False
 
 
 def test_peakfit_quantify_returns_composition(client, cube_id) -> None:
