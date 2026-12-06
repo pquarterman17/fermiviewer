@@ -179,6 +179,19 @@ describe("AfmSurfaceWorkshop", () => {
     fireEvent.keyDown(screen.getByRole("tab", { name: "Heights" }), { key: "ArrowRight" });
     expect(screen.getByRole("tab", { name: "Slopes" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Slope distribution")).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Slopes" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Slopes" })).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("tab", { name: "Heights" })).toHaveAttribute("tabindex", "-1");
+    // Left/Right wrap, Home/End jump, and the key is consumed (no global hotkey)
+    expect(fireEvent.keyDown(screen.getByRole("tab", { name: "Slopes" }), { key: "ArrowRight" })).toBe(false);
+    expect(screen.getByRole("tab", { name: "Spectrum" })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Spectrum" }), { key: "End" });
+    expect(screen.getByRole("tab", { name: "Slopes" })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Slopes" }), { key: "Home" });
+    expect(screen.getByRole("tab", { name: "Spectrum" })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Spectrum" }), { key: "ArrowLeft" });
+    expect(screen.getByRole("tab", { name: "Slopes" })).toHaveFocus();
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "afm-tab-slope");
 
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Analyze" })));
     expect(screen.getByText("2 parameters").closest("details")).toHaveAttribute("open");

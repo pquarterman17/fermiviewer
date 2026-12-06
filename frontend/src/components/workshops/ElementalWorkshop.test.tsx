@@ -213,4 +213,29 @@ describe("ElementalWorkshop", () => {
 
     expect(screen.getByTestId("maps-quant")).toHaveTextContent("Ag");
   });
+
+  it("gives the tab strip a roving tabindex, arrow/Home/End keys and a labelled panel", () => {
+    render(<ElementalWorkshop />);
+    const tab = (n: string) => screen.getByRole("tab", { name: n });
+    expect(tab("Maps")).toHaveAttribute("tabindex", "0");
+    expect(tab("Explore")).toHaveAttribute("tabindex", "-1");
+
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveAttribute("id", tab("Maps").getAttribute("aria-controls"));
+    expect(panel).toHaveAttribute("aria-labelledby", tab("Maps").id);
+
+    tab("Maps").focus();
+    fireEvent.keyDown(tab("Maps"), { key: "ArrowRight" });
+    expect(tab("Explore")).toHaveFocus();
+    expect(tab("Explore")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Explore")).toHaveAttribute("tabindex", "0");
+    expect(tab("Maps")).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", tab("Explore").id);
+    fireEvent.keyDown(tab("Explore"), { key: "End" });
+    expect(tab("Model fit")).toHaveFocus();
+    fireEvent.keyDown(tab("Model fit"), { key: "ArrowRight" });
+    expect(tab("Maps")).toHaveFocus();
+    fireEvent.keyDown(tab("Maps"), { key: "ArrowLeft" });
+    expect(tab("Model fit")).toHaveFocus();
+  });
 });

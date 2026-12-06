@@ -8,7 +8,7 @@
 // (active image, frame index, display/status setters) it subscribes itself,
 // so the call site stays five stable references wide.
 
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 import { loadImagePixels } from "../../gl/loadPixels";
 import type { GLRenderer } from "../../gl/render";
@@ -32,14 +32,18 @@ export interface StageImageLoadCtx {
 
 /** Loads the active image (raw uint16 → GPU). Re-fetches when the stack
  *  frame index changes. Returns nothing: the raster lands in `rasterRef`
- *  plus the stage-info store, the size/frame-count in the passed setters. */
+ *  plus the stage-info store, the size/frame-count in the passed setters.
+ *  Returns `true` while a load is in flight (drives the stage's loading
+ *  sign); the flag follows the same latest-load guard as the upload, so a
+ *  superseded load never clears a newer load's sign. */
 export function useStageImageLoad({
   glRef,
   rasterRef,
   setImgSize,
   setPending,
   setNFrames,
-}: StageImageLoadCtx): void {
+}: StageImageLoadCtx): boolean {
+  const [loading, setLoading] = useState(false);
   const activeId = useViewer((s) => s.activeId);
   const meta = useViewer((s) =>
     s.activeId ? (s.images[s.activeId] ?? null) : null,
@@ -67,17 +71,21 @@ export function useStageImageLoad({
       glRef.current?.clear();
       // no raster → no stack: drop the stale StackStepper overlay + ,/. wiring
       setNFrames(null);
+      setLoading(false);
       return;
     }
     const isStack = meta?.kind === "spectrum_image";
     // frame < 0 → omit the param so the backend returns the energy sum
     const frameArg = isStack && stackFrame >= 0 ? stackFrame : undefined;
     let alive = true;
+    setLoading(true);
     // the getter returns null once this effect is stale, so a late response
     // can never upload an outdated image over the current one
     loadImagePixels(() => (alive ? glRef.current : null), activeId, meta?.kind, frameArg)
       .then((loaded) => {
-        if (!alive || !loaded) return;
+        if (!alive) return;
+        setLoading(false);
+        if (!loaded) return;
         const { w, h, raster: r } = loaded;
         rasterRef.current = r;
         setRaster(r);
@@ -126,7 +134,9 @@ export function useStageImageLoad({
         }
       })
       .catch((e: Error) => {
-        if (alive) setStatus(`load failed: ${e.message}`);
+        if (!alive) return;
+        setLoading(false);
+        setStatus(`load failed: ${e.message}`);
       });
     return () => {
       alive = false;
@@ -146,4 +156,5 @@ export function useStageImageLoad({
     setPending,
     setNFrames,
   ]);
+  return loading;
 }

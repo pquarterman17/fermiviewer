@@ -90,3 +90,15 @@ describe("StatusBar session expiry", () => {
     expect(screen.queryByText("connected")).toBeNull();
   });
 });
+
+describe("StatusBar message", () => {
+  it("keeps the live region, truncates via a class, and carries the full text in title", () => {
+    const long = "load failed: ".concat("x".repeat(300));
+    useViewer.setState({ status: long });
+    render(<StatusBar />);
+    const msg = screen.getByRole("status");
+    expect(msg).toHaveAttribute("aria-live", "polite");
+    expect(msg).toHaveClass("fvd-statusbar-msg");
+    expect(msg).toHaveAttribute("title", long);
+  });
+});
