@@ -284,3 +284,41 @@ def test_nan_counts_raise_from_the_optimizer() -> None:
     counts[0] = np.nan
     with pytest.raises(ValueError, match="not finite"):
         fit_spectrum(e, counts, [linear_background("bg")])
+
+
+def _two_peak_noisy() -> tuple[np.ndarray, np.ndarray]:
+    e = np.linspace(0.0, 100.0, 600)
+    rng = np.random.default_rng(1)
+    y = (
+        60.0 * np.exp(-0.5 * ((e - 40.0) / 4.0) ** 2)
+        + 60.0 * np.exp(-0.5 * ((e - 55.0) / 4.0) ** 2)
+        + rng.normal(0.0, 1.0, e.size)
+    )
+    return e, y
+
+
+def test_wrong_model_is_flagged_systematic_but_still_reports_success() -> None:
+    e, y = _two_peak_noisy()
+    r = fit_spectrum(e, y, [gaussian("p", amp=50.0, center=47.0, sigma=8.0)])
+    assert r.success                       # semantics unchanged
+    assert r.residual_lag1 > 0.5
+    assert r.systematic_residual is True
+
+
+def test_good_model_is_not_flagged() -> None:
+    e, y = _two_peak_noisy()
+    r = fit_spectrum(e, y, [
+        gaussian("a", amp=50.0, center=38.0, sigma=3.0),
+        gaussian("b", amp=50.0, center=57.0, sigma=3.0),
+    ])
+    assert r.success
+    assert abs(r.residual_lag1) < 0.5
+    assert r.systematic_residual is False
+
+
+def test_fit_at_bounds_reported() -> None:
+    e = np.linspace(0.0, 100.0, 300)
+    y = 50.0 * np.exp(-0.5 * ((e - 40.0) / 5.0) ** 2)
+    g = gaussian("p", amp=10.0, center=35.0, sigma=2.0)
+    g = replace(g, upper=(20.0, g.upper[1], g.upper[2]))   # amp capped below truth
+    assert fit_spectrum(e, y, [g]).fit_at_bounds is True

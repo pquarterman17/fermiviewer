@@ -258,6 +258,13 @@ export interface EelsFitResult {
    *  client-side from `spectrum`/`model` (lib/spectrum/fitQuality.ts). */
   r_squared: number;
   success: boolean;
+  /** Additive residual diagnostics (calc/fit_quality.fit_diagnostics).
+   *  `systematic_residual` = lag-1 autocorrelation of the residuals > 0.5:
+   *  the optimiser may report `success` yet sit in a poor minimum. Optional
+   *  so older payloads still type-check. */
+  residual_lag1?: number | null;
+  systematic_residual?: boolean;
+  fit_at_bounds?: boolean;
   /** (e_lo, e_hi) actually optimised against — the resolved default when
    *  the request left `fit_range` unset (#7 / audit R8: the fit-report CSV
    *  export's header needs the real fit window, which is not always

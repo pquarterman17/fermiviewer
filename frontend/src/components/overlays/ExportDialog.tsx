@@ -14,6 +14,7 @@ import {
 } from "../../lib/exportSize";
 import { loadPrefs } from "../../lib/prefs";
 import { useViewer, type Measure } from "../../store/viewer";
+import NumField from "../Inspector/NumField";
 import ModalDialog from "./ModalDialog";
 
 type Format = ExportOptions["format"];
@@ -374,16 +375,14 @@ export default function ExportDialog() {
                 </div>
                 <div className="fvd-ws-row">
                   <span className="k">mm · DPI</span>
-                  <input
-                    type="number"
+                  <NumField
+                    value={widthMm}
                     min={1}
                     max={2000}
                     step={1}
-                    value={widthMm}
-                    style={{ width: 64 }}
-                    onChange={(e) =>
-                      setWidthMm(Math.min(2000, Math.max(1, Number(e.target.value) || 1)))
-                    }
+                    width={64}
+                    normalize={(v) => Math.min(2000, Math.max(1, v))}
+                    onCommit={setWidthMm}
                   />
                   <div className="fvd-seg">
                     {[150, 300, 600].map((d) => (

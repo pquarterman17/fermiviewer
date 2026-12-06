@@ -29,6 +29,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.optimize import least_squares
 
+from fermiviewer.calc.fit_quality import SYSTEMATIC_LAG1, residual_lag1
+
 __all__ = [
     "Component",
     "FitResult",
@@ -105,6 +107,17 @@ class FitResult:
     nfev: int = 0
     cost: float = 0.0
     metadata: dict[str, object] = field(default_factory=dict)
+    #: lag-1 autocorrelation of the (unweighted) residuals over the fit
+    #: window; NaN when undefined. ``success`` only says the optimiser
+    #: stopped cleanly — a high value says the model left structure behind.
+    residual_lag1: float = float("nan")
+    #: some parameter finished pinned on a bound
+    fit_at_bounds: bool = False
+
+    @property
+    def systematic_residual(self) -> bool:
+        """Residuals show a systematic pattern (a probable poor fit)."""
+        return bool(np.isfinite(self.residual_lag1) and self.residual_lag1 > SYSTEMATIC_LAG1)
 
 
 def _slices(components: Sequence[Component]) -> list[slice]:
@@ -250,12 +263,29 @@ def fit_spectrum(
         model=model,
         component_curves=curves,
         residual=model[mask] - c_fit,
+        residual_lag1=_lag1_if_material(model[mask] - c_fit, c_fit),
+        fit_at_bounds=bool(np.any(res.active_mask != 0)),
         reduced_chi2=reduced_chi2,
         covariance=cov,
         success=bool(res.success),
         nfev=int(res.nfev),
         cost=sse,
     )
+
+
+# residual rms below this fraction of the data's own spread is numerical
+# noise (a noiseless synthetic, float32 round-off): its autocorrelation is
+# structure of the rounding, not evidence of a poor fit
+_NEGLIGIBLE_RESIDUAL = 1e-3
+
+
+def _lag1_if_material(resid: np.ndarray, data: np.ndarray) -> float:
+    spread = float(np.std(data))
+    if resid.size == 0 or spread <= 0.0:
+        return float("nan")
+    if float(np.sqrt(np.mean(resid**2))) < _NEGLIGIBLE_RESIDUAL * spread:
+        return float("nan")
+    return residual_lag1(resid)
 
 
 def model_sigma(

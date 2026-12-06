@@ -19,7 +19,7 @@ from fermiviewer.calc.eds_zeta import (
     zeta_uncertainty,
 )
 from fermiviewer.calc.energy_units import to_kev
-from fermiviewer.calc.fit_quality import r_squared
+from fermiviewer.calc.fit_quality import fit_diagnostics, r_squared
 from fermiviewer.routes._eds_common import (
     artifact_block,
     background_component,
@@ -165,6 +165,7 @@ def eds_zeta(req: EdsZetaRequest) -> dict:
         # fit window" reasoning.
         "r_squared": r_squared(spectrum, pf.fit.model),
         "success": pf.fit.success,
+        **fit_diagnostics(pf.fit.residual_lag1, pf.fit.fit_at_bounds),
         # model-confidence band (#3) — same fit_peaks call as /eds/peakfit
         "model_sigma": pf.model_sigma.tolist() if pf.model_sigma is not None else None,
         "quant": {

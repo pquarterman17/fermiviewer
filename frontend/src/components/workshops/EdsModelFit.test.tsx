@@ -92,6 +92,30 @@ describe("EdsModelFit", () => {
     expect(await screen.findByText(/not converged/)).toBeInTheDocument();
   });
 
+  it("warns when the peak fit leaves a systematic residual", async () => {
+    vi.mocked(edsPeakfit).mockResolvedValue({
+      ...RESULT,
+      systematic_residual: true,
+      residual_lag1: 0.9,
+    });
+    render(<EdsModelFit activeId="img1" elements="Fe" onElements={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Deconvolve peaks" }));
+
+    expect(
+      await screen.findByText(/Fit may be poor: residuals show a systematic pattern/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no poor-fit warning for a clean fit", async () => {
+    vi.mocked(edsPeakfit).mockResolvedValue({ ...RESULT, systematic_residual: false });
+    render(<EdsModelFit activeId="img1" elements="Fe" onElements={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Deconvolve peaks" }));
+    await screen.findByText(/R² 0\.987/);
+    expect(screen.queryByText(/Fit may be poor/)).not.toBeInTheDocument();
+  });
+
   it("has no fit-report export button before a fit is run", () => {
     render(<EdsModelFit activeId="img1" elements="Fe" onElements={() => {}} />);
     expect(

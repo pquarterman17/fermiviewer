@@ -43,6 +43,7 @@ import {
 import { downloadCsv, exportBaseName, tableToCsv } from "../../lib/resultsExport";
 import { useViewer, type Measure } from "../../store/viewer";
 import Card from "./Card";
+import NumField from "./NumField";
 
 // stable fallback — never return a fresh [] inside a selector
 const NO_MEASURES: Measure[] = [];
@@ -214,29 +215,25 @@ export default function RegionsCard() {
         </span>
         <label style={{ display: "flex", alignItems: "center", gap: 3 }}>
           X
-          <input
-            type="number"
+          <NumField
+            value={seedPct.x}
             min={0}
             max={100}
-            value={seedPct.x}
-            onChange={(e) =>
-              setSeedPct((s) => ({ ...s, x: Number(e.target.value) }))
-            }
-            style={{ width: 48 }}
+            width={48}
+            normalize={(v) => Math.min(100, Math.max(0, v))}
+            onCommit={(v) => setSeedPct((s) => ({ ...s, x: v }))}
           />
           %
         </label>
         <label style={{ display: "flex", alignItems: "center", gap: 3 }}>
           Y
-          <input
-            type="number"
+          <NumField
+            value={seedPct.y}
             min={0}
             max={100}
-            value={seedPct.y}
-            onChange={(e) =>
-              setSeedPct((s) => ({ ...s, y: Number(e.target.value) }))
-            }
-            style={{ width: 48 }}
+            width={48}
+            normalize={(v) => Math.min(100, Math.max(0, v))}
+            onCommit={(v) => setSeedPct((s) => ({ ...s, y: v }))}
           />
           %
         </label>

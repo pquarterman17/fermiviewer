@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from fermiviewer.calc.eels_model import fit_edges, fit_edges_map
 from fermiviewer.calc.eels_quant import ElementEdge
+from fermiviewer.calc.fit_quality import fit_diagnostics
 from fermiviewer.calc.uncertainty import atomic_fraction_sigma
 from fermiviewer.datastruct import SPECTRAL_KINDS, AxisCal, DataKind, DataStruct
 from fermiviewer.models import ImageMeta
@@ -130,6 +131,7 @@ def eels_fit(req: EelsFitRequest) -> dict:
         # observed − model client-side (frontend lib/spectrum/fitQuality.ts).
         "r_squared": res.r_squared,
         "success": res.success,
+        **fit_diagnostics(res.residual_lag1, res.fit_at_bounds),
         # (e_lo, e_hi) actually optimised against (ANALYSIS_PRESENTATION_PLAN
         # #7 / audit R8 — the fit-report CSV export's header wants the real
         # fit window, which the client cannot always reconstruct: it is a
