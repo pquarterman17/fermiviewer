@@ -82,6 +82,20 @@ describe("EelsFitResults", () => {
     expect(screen.getByText(/not converged/)).toBeInTheDocument();
   });
 
+  it("warns when residuals show a systematic pattern, even if converged", () => {
+    const { rerender } = render(<EelsFitResults result={RESULT} />);
+    expect(screen.queryByText(/Fit may be poor/)).not.toBeInTheDocument();
+    rerender(
+      <EelsFitResults
+        result={{ ...RESULT, systematic_residual: true, residual_lag1: 0.8 }}
+      />,
+    );
+    expect(
+      screen.getByText(/Fit may be poor: residuals show a systematic pattern/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/not converged/)).not.toBeInTheDocument();
+  });
+
   it("draws the residual trace as observed − model", () => {
     render(<EelsFitResults result={RESULT} />);
     const series = mock.state.options.series as { label?: string }[];

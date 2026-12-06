@@ -28,7 +28,17 @@ from __future__ import annotations
 
 import numpy as np
 
-__all__ = ["r_squared"]
+__all__ = [
+    "SYSTEMATIC_LAG1",
+    "fit_diagnostics",
+    "residual_lag1",
+    "r_squared",
+]
+
+#: lag-1 autocorrelation of the residuals above which a fit is treated as
+#: systematically misfit (structure left in the residuals), even when the
+#: optimiser converged. Same threshold quantized's fit_collapse uses.
+SYSTEMATIC_LAG1 = 0.5
 
 
 def r_squared(actual: np.ndarray, predicted: np.ndarray) -> float:
@@ -48,3 +58,32 @@ def r_squared(actual: np.ndarray, predicted: np.ndarray) -> float:
         return 0.0
     ss_res = float(np.sum((a - p) ** 2))
     return 1.0 - ss_res / ss_tot
+
+
+def residual_lag1(resid: np.ndarray) -> float:
+    """Lag-1 autocorrelation of ``resid`` (NaN when undefined).
+
+    White noise gives ~0; a residual that still carries a peak, edge or
+    background shape (a fit stuck in a poor minimum or a wrong model)
+    gives a value near 1. NaN for fewer than 3 points or a constant
+    residual. Shared by the spectral and AFM force fits.
+    """
+    r = np.asarray(resid, dtype=np.float64).ravel()
+    r = r[np.isfinite(r)]
+    if r.size < 3 or np.std(r[:-1]) <= 0 or np.std(r[1:]) <= 0:
+        return float("nan")
+    return float(np.corrcoef(r[:-1], r[1:])[0, 1])
+
+
+def fit_diagnostics(lag1: float, at_bounds: bool) -> dict[str, float | bool | None]:
+    """JSON-safe additive diagnostics for fit-route responses.
+
+    ``systematic_residual`` is a warning only; it never changes a fit's
+    ``success`` (which stays "the optimiser converged").
+    """
+    ok = bool(np.isfinite(lag1))
+    return {
+        "residual_lag1": float(lag1) if ok else None,
+        "systematic_residual": bool(ok and lag1 > SYSTEMATIC_LAG1),
+        "fit_at_bounds": bool(at_bounds),
+    }

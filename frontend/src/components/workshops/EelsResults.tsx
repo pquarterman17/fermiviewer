@@ -2,6 +2,7 @@ import type { EelsFitResult, EelsQuantResult } from "../../lib/api";
 import { csvBaseName, downloadCsv } from "../../lib/eelsQuantCsv";
 import { formatPlusMinus } from "../../lib/formatUncertainty";
 import { eelsFitReportToCsv } from "../../lib/spectrum/fitReport";
+import { FitPoorWarning } from "./FitPoorWarning";
 import EelsFitResidualPlot from "./eels/EelsFitResidualPlot";
 
 export function EelsFitResults({
@@ -18,6 +19,10 @@ export function EelsFitResults({
         {result.r_squared.toFixed(3)}
         {result.success ? "" : " · (not converged)"}
       </div>
+      <FitPoorWarning
+        systematic={result.systematic_residual}
+        lag1={result.residual_lag1}
+      />
       <EelsFitResidualPlot result={result} />
       <div className="fvd-ws-row">
         <button

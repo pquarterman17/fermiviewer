@@ -39,6 +39,8 @@ from typing import Literal
 import numpy as np
 from scipy.optimize import least_squares
 
+from fermiviewer.calc.fit_quality import residual_lag1 as shared_lag1
+
 __all__ = ["ForceAnalysis", "Tip", "analyze_curve", "fit_baseline", "find_contact",
            "contact_force"]
 
@@ -206,8 +208,7 @@ def analyze_curve(z_app: np.ndarray, d_app: np.ndarray, z_ret: np.ndarray | None
             ss = float(((f - f.mean()) ** 2).sum())
             r2 = 1.0 - float(resid @ resid) / ss if ss > 0 else float("nan")
             rms, n_fit = float(np.sqrt(np.mean(resid ** 2))), int(fit_sel.sum())
-            if resid.size >= 3 and np.std(resid[:-1]) > 0 and np.std(resid[1:]) > 0:
-                residual_lag1 = float(np.corrcoef(resid[:-1], resid[1:])[0, 1])
+            residual_lag1 = shared_lag1(resid)
 
     top = da >= da.max() - 0.2 * np.ptp(da)
     slope = float(np.polyfit(z_app[top], da[top], 1)[0]) if top.sum() >= 3 else float("nan")

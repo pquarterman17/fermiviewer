@@ -32,7 +32,7 @@ from fermiviewer.calc.eds_calib import (
 from fermiviewer.calc.eds_continuum import fit_continuum
 from fermiviewer.calc.eds_peakfit import fit_peaks
 from fermiviewer.calc.energy_units import to_kev
-from fermiviewer.calc.fit_quality import r_squared
+from fermiviewer.calc.fit_quality import fit_diagnostics, r_squared
 from fermiviewer.calc.uncertainty import cliff_lorimer_uncertainty
 from fermiviewer.datastruct import DataStruct
 from fermiviewer.models import ImageMeta
@@ -89,6 +89,7 @@ def eds_continuum(req: EdsContinuumRequest) -> dict:
         "absorption": fit.absorption,
         "reduced_chi2": fit.fit.reduced_chi2,
         "success": fit.fit.success,
+        **fit_diagnostics(fit.fit.residual_lag1, fit.fit.fit_at_bounds),
     }
 
 
@@ -162,6 +163,7 @@ def eds_peakfit(req: EdsPeakfitRequest) -> dict:
         # /eels/fit, which windows to a sub-range of the returned axis).
         "r_squared": r_squared(spectrum, pf.fit.model),
         "success": pf.fit.success,
+        **fit_diagnostics(pf.fit.residual_lag1, pf.fit.fit_at_bounds),
         # model-confidence band (#3, null when the covariance is unusable)
         "model_sigma": pf.model_sigma.tolist() if pf.model_sigma is not None else None,
     }

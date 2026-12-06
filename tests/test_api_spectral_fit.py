@@ -85,6 +85,10 @@ def test_eels_fit_endpoint(client, fit_cube_id) -> None:
     assert len(body["background"]) == 512
     assert len(body["edges"][0]["curve"]) == 512
     assert body["success"] is True
+    # additive residual diagnostics (success semantics unchanged)
+    assert body["systematic_residual"] is False
+    assert body["fit_at_bounds"] in (True, False)
+    assert body["residual_lag1"] is None or abs(body["residual_lag1"]) <= 1.0
     # fit-quality readout (#2 / audit R4): R² is never above 1 (up to fp
     # slop) and this is a noiseless synthetic spectrum generated from the
     # model's own edge shapes, so the fit should explain nearly all of it

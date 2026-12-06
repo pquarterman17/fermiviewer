@@ -51,6 +51,7 @@ from fermiviewer.calc.eds_maps import (
 from fermiviewer.calc.eds_peakfit import quantify_peaks
 from fermiviewer.calc.eels_model import fit_edges
 from fermiviewer.calc.energy_units import to_kev
+from fermiviewer.calc.fit_quality import fit_diagnostics
 from fermiviewer.calc.profile_stats import fit_interface_width
 from fermiviewer.calc.uncertainty import atomic_fraction_sigma, default_k_factors
 from fermiviewer.datastruct import SPECTRAL_KINDS, DataKind, DataStruct
@@ -88,6 +89,7 @@ def _eels_fit(ds: DataStruct, params: dict[str, Any]) -> OpResult:
         "reduced_chi2": res.reduced_chi2,
         "r_squared": res.r_squared,
         "success": res.success,
+        **fit_diagnostics(res.residual_lag1, res.fit_at_bounds),
         "fit_range": list(res.fit_range),
     }
     return OpResult(op="eels_fit", params=params,
@@ -148,6 +150,7 @@ def _eds_peakfit(ds: DataStruct, params: dict[str, Any]) -> OpResult:
         "lines": [pf.lines[s] for s in elements],
         "reduced_chi2": pf.fit.reduced_chi2,
         "success": pf.fit.success,
+        **fit_diagnostics(pf.fit.residual_lag1, pf.fit.fit_at_bounds),
         "mean_atomic_pct": cl.mean_atomic_pct.tolist(),
         "mean_weight_pct": cl.mean_weight_pct.tolist(),
         "k_factors": cl.k_factors.tolist(),

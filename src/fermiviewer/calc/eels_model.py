@@ -133,6 +133,10 @@ class EdgeFitResult:
     # NOT client-derivable (needs the covariance + component Jacobian),
     # unlike the residual trace above, which is just spectrum − model.
     model_sigma: np.ndarray | None
+    # additive residual diagnostics from the shared fit core (see
+    # calc/fit_quality.fit_diagnostics); ``success`` is unchanged
+    residual_lag1: float = float("nan")
+    fit_at_bounds: bool = False
 
 
 def _seed_background(
@@ -234,6 +238,8 @@ def fit_edges(
         success=res.success,
         fit_range=fit_range,
         model_sigma=sigma,
+        residual_lag1=res.residual_lag1,
+        fit_at_bounds=res.fit_at_bounds,
     )
 
 
