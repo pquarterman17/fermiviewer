@@ -34,6 +34,8 @@ export interface WindowGesturePlot {
   over: HTMLElement;
   posToVal(px: number, scale: "x"): number;
   valToPos(v: number, scale: "x"): number;
+  /** Repaint from the stored windows (uPlot's own `redraw`). */
+  redraw?(): void;
 }
 
 export interface WindowGestureOptions {
@@ -56,7 +58,11 @@ export function attachWindowGestures(
   const { over } = u;
   if (host.tabIndex < 0) host.tabIndex = 0;
 
-  let session: { hit: HitResult; last: SpeciesWindows } | null = null;
+  let session: {
+    hit: HitResult;
+    start: SpeciesWindows;
+    last: SpeciesWindows;
+  } | null = null;
   let keyed: SpeciesWindows | null = null; // latest keyboard-nudged state
 
   const xOf = (e: MouseEvent) => e.clientX - over.getBoundingClientRect().left;
@@ -77,12 +83,18 @@ export function attachWindowGestures(
 
   const onUp = () => {
     if (!session) return;
-    const { last } = session;
+    const { start, last } = session;
     session = null;
     document.removeEventListener("mousemove", onMove);
     document.removeEventListener("mouseup", onUp);
     over.style.cursor = "";
-    opts.onCommit(last);
+    // A click that moved nothing (or a drag dropped where it began) commits
+    // nothing: a commit refetches the element map and may re-centre or rewrite
+    // windows. Compared by value so the window objects' identity is irrelevant.
+    if (JSON.stringify(last) !== JSON.stringify(start)) opts.onCommit(last);
+    // The commit may change nothing (refused or normalised): repaint from the
+    // stored windows so the dragged line snaps back instead of staying put.
+    u.redraw?.();
   };
 
   const onDown = (e: MouseEvent) => {
@@ -97,7 +109,8 @@ export function attachWindowGestures(
     e.stopPropagation();
     e.preventDefault();
     host.focus();
-    session = { hit, last: opts.getWindows() };
+    const start = opts.getWindows();
+    session = { hit, start, last: start };
     over.style.cursor = hit.part === "body" ? "grabbing" : "ew-resize";
     document.addEventListener("mousemove", onMove);
     document.addEventListener("mouseup", onUp);
