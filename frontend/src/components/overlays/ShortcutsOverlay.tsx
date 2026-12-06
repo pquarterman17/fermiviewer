@@ -31,6 +31,17 @@ const GROUPS: [string, [string, string][]][] = [
     ],
   ],
   [
+    "Polygon / lasso (selected)",
+    [
+      ["← → ↑ ↓", "Move the polygon, or the selected vertex (1 px)"],
+      ["⇧ + arrows", "Move 10 px"],
+      ["[ / ]", "Select previous / next vertex"],
+      ["I", "Insert a vertex after the selected one"],
+      ["Del", "Delete the selected vertex (keeps at least 3)"],
+      ["Esc", "Deselect the vertex (again: the polygon)"],
+    ],
+  ],
+  [
     "App",
     [
       ["⌘K", "Command palette"],

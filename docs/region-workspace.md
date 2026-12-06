@@ -185,6 +185,25 @@ an inclusion after an exclusion can add pixels back. Rows can be reordered and
 every part after the first can switch between Include and Exclude. The first
 part is locked to Include, matching `calc.regions.Region`'s invariant.
 
+### Keyboard editing
+
+With a polygon or lasso selected and focus on the stage, the keyboard edits it
+without leaving the image (the same rails as dragging, so undo and the region
+refresh behave identically). Steps are whole **image pixels**, whatever the
+calibration, and nothing moves past the image edge.
+
+| Key | Action |
+| --- | --- |
+| Arrow keys | Move the whole polygon (holes follow), or only the selected vertex; 1 px |
+| Shift + arrow | Move 10 px |
+| `[` / `]` | Select the previous / next vertex (clicking a vertex also selects it) |
+| `I` | Insert a vertex at the midpoint of the edge after the selected vertex |
+| Delete | Remove the selected vertex (a ring keeps at least 3); with no vertex selected it deletes the measure as before |
+| Esc | Deselect the vertex; a second press deselects the polygon |
+
+A run of arrow presses is a single undo step. With no polygon selected the
+arrows still cycle images.
+
 **Edit on stage** copies a representable part back to the annotation rails.
 After moving vertices, inserting/deleting vertices, simplifying a lasso or
 editing holes, **Replace** publishes the selected drawing back into that part.
