@@ -24,6 +24,54 @@
   height: 100%;
 }
 
+/* Loading sign while a large image opens (components/Stage/StageLoadingSign):
+   invisible until its inline animation-delay elapses, so fast opens never
+   flash it; the fade runs on the compositor and shows while the thread is busy. */
+.fvd-stage-busy {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface-0) 60%, transparent);
+  color: var(--text-dim);
+  font-size: var(--font-size);
+  pointer-events: none;
+  opacity: 0;
+  animation: fvd-stage-busy-in 160ms ease-out forwards;
+}
+.fvd-stage-busy > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+}
+.fvd-stage-busy i {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--border-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: fvd-stage-busy-spin 800ms linear infinite;
+}
+@keyframes fvd-stage-busy-in {
+  to { opacity: 1; }
+}
+@keyframes fvd-stage-busy-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fvd-stage-busy i {
+    animation: none;
+    border-top-color: var(--border-soft);
+    border-right-color: var(--accent);
+  }
+}
+
 .fvd-stage.pan-ready {
   cursor: grab;
 }
