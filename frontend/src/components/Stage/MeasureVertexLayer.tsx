@@ -322,6 +322,10 @@ export interface VertexHandlesProps {
     mid: string,
     vertexIndex: number,
   ) => void;
+  /** Keyboard-selected vertex (polygon/lasso; -1 = none) — drawn highlighted. */
+  selectedVertex?: number;
+  /** A vertex was clicked/grabbed: make it the keyboard target. */
+  onSelectVertex?: (mid: string, index: number) => void;
 }
 
 /** Endpoint/vertex handle glyphs for one measure — verbatim behaviour
@@ -338,6 +342,8 @@ export function VertexHandles({
   onHandleMove,
   onHandleUp,
   onVertexContextMenu,
+  selectedVertex = -1,
+  onSelectVertex,
 }: VertexHandlesProps) {
   return (
     <>
@@ -350,7 +356,11 @@ export function VertexHandles({
             key={i}
             pointerEvents="all"
             style={{ cursor: "move" }}
-            onPointerDown={(e) => onHandleDown(e, mid, i)}
+            data-vertex-selected={i === selectedVertex ? "true" : undefined}
+            onPointerDown={(e) => {
+              onHandleDown(e, mid, i);
+              onSelectVertex?.(mid, i);
+            }}
             onPointerMove={onHandleMove}
             onPointerUp={onHandleUp}
             onContextMenu={
@@ -368,8 +378,8 @@ export function VertexHandles({
                 <circle
                   cx={p.x}
                   cy={p.y}
-                  r={3}
-                  fill="var(--surface-0)"
+                  r={i === selectedVertex ? 5 : 3}
+                  fill={i === selectedVertex ? "var(--accent)" : "var(--surface-0)"}
                   stroke={sel ? "var(--accent)" : color}
                   strokeWidth={1.5}
                 />

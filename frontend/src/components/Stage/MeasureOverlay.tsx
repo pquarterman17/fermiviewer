@@ -16,7 +16,9 @@ import { byPaintOrder, ClosedShapeGlyph, closedShapeLabelAnchor } from "./closed
 import MeasureCtxMenu from "./MeasureCtxMenu";
 import { measureLabel } from "./measureGlyphs";
 import ProfileBoxOutline from "./ProfileBoxOutline";
+import { measureHitShape } from "./measureHitShape";
 import { useVertexEditing, VertexHandles } from "./MeasureVertexLayer";
+import { usePolygonKeys } from "./usePolygonKeys";
 import { useMeasureRefresh } from "./useMeasureRefresh";
 
 // stable empty result — a fresh [] per snapshot makes zustand's
@@ -123,6 +125,21 @@ export default function MeasureOverlay({
       openMenu: (e, mid, vertexIndex) =>
         setCtxMenu({ mid, x: e.clientX, y: e.clientY, vertexIndex }),
     });
+
+  // keyboard twin of the pointer edits above (arrows, [ ], I, Delete, Esc)
+  const kb = usePolygonKeys({
+    imageId,
+    measures,
+    selected,
+    multiSelected: selectedMulti.length > 0,
+    capturing: pending != null,
+    img,
+    svgRef,
+    updateMeasure,
+    pushUndo,
+    refresh,
+    setStatus,
+  });
 
   const renderMeasure = (m: Measure, isPending = false) => {
     const pts = m.pts.map(toScreen);
@@ -339,39 +356,8 @@ export default function MeasureOverlay({
       };
     }
 
-    // transparent fat-stroke twin of the shape, carrying the same select /
-    // context-menu handlers, so the whole measure is an easy click target
-    let hitShape: React.ReactNode = null;
-    if (!isPending && pts.length >= 2) {
-      if (m.kind === "box" || m.kind === "roi") {
-        hitShape = (
-          <rect
-            x={Math.min(pts[0].x, pts[1].x)}
-            y={Math.min(pts[0].y, pts[1].y)}
-            width={Math.abs(pts[1].x - pts[0].x)}
-            height={Math.abs(pts[1].y - pts[0].y)}
-            {...hit}
-          />
-        );
-      } else if (m.kind === "ellipse" || m.kind === "circle") {
-        hitShape = (
-          <ellipse
-            cx={(pts[0].x + pts[1].x) / 2}
-            cy={(pts[0].y + pts[1].y) / 2}
-            rx={Math.abs(pts[1].x - pts[0].x) / 2}
-            ry={Math.abs(pts[1].y - pts[0].y) / 2}
-            {...hit}
-          />
-        );
-      } else {
-        hitShape = (
-          <polyline
-            points={pts.map((p) => `${p.x},${p.y}`).join(" ")}
-            {...hit}
-          />
-        );
-      }
-    }
+    // transparent fat-stroke twin of the shape (one easy click target)
+    const hitShape = isPending ? null : measureHitShape(m, pts, hit);
 
     return (
       <g key={m.id}>
@@ -455,6 +441,8 @@ export default function MeasureOverlay({
             onHandleMove={onHandleMove}
             onHandleUp={onHandleUp}
             onVertexContextMenu={onVertexContextMenu}
+            selectedVertex={m.id === selected ? kb.vertex : -1}
+            onSelectVertex={kb.selectVertex}
           />
         )}
       </g>
@@ -468,6 +456,7 @@ export default function MeasureOverlay({
         className="fvd-measure-layer"
         width={vp.w}
         height={vp.h}
+        {...kb.layerProps}
       >
         {byPaintOrder(measures).map((m) => renderMeasure(m))}
         {pending &&
