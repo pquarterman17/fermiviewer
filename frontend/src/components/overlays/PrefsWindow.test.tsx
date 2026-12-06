@@ -120,6 +120,7 @@ describe("PrefsWindow", () => {
     fireEvent.click(screen.getByText("Measurement"));
     const input = screen.getByDisplayValue("2") as HTMLInputElement; // DEFAULTS.lassoCloseSimplifyPx
     fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.blur(input); // a real click on Save blurs the field first
     fireEvent.click(screen.getByText("Save"));
     expect(loadPrefs().lassoCloseSimplifyPx).toBe(5);
   });
@@ -174,5 +175,15 @@ describe("PrefsWindow", () => {
     fireEvent.click(box);
     fireEvent.click(screen.getByText("Save"));
     expect(loadPrefs().showToolbarLabels).toBe(true);
+  });
+
+  it("lets a numeric pref be cleared and retyped without snapping to 0", () => {
+    render(<PrefsWindow />);
+    fireEvent.click(screen.getByText("Measurement"));
+    const field = screen.getByDisplayValue(String(loadPrefs().profileWidth)) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "" } });
+    expect(field.value).toBe("");          // was snapping to "0"
+    fireEvent.change(field, { target: { value: "5" } });
+    expect(field.value).toBe("5");
   });
 });

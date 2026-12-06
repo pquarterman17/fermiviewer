@@ -105,6 +105,15 @@ describe("RegionsCard", () => {
     expect(screen.queryByText("20000 nm²")).toBeNull();
   });
 
+  it("lets the seed % fields be cleared and retyped without snapping", () => {
+    render(<RegionsCard />);
+    const [x] = screen.getAllByDisplayValue("50") as HTMLInputElement[];
+    fireEvent.change(x, { target: { value: "" } });
+    expect(x.value).toBe("");              // was snapping to "0"
+    fireEvent.change(x, { target: { value: "7" } });
+    expect(x.value).toBe("7");
+  });
+
   it("shows the region count badge", () => {
     state.measures = { img1: [POLYGON, { ...POLYGON, id: "m2", text: undefined }] };
     render(<RegionsCard />);

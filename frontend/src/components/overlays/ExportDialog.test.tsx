@@ -82,15 +82,39 @@ describe("ExportDialog caption (WS4c)", () => {
   it("disables Export and warns when the output exceeds the size limit", () => {
     render(<ExportDialog />);
     fireEvent.click(screen.getByRole("button", { name: "Physical" }));
-    fireEvent.change(screen.getByDisplayValue("89"), {
-      target: { value: "2000" },
-    });
+    const width = screen.getByDisplayValue("89");
+    fireEvent.change(width, { target: { value: "2000" } });
+    fireEvent.blur(width);
     fireEvent.click(screen.getByRole("button", { name: "600" }));
     expect(screen.getByRole("alert").textContent).toMatch(/Too large/);
     expect(
       (screen.getByRole("button", { name: "Export" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("does not snap the physical width back while it is being retyped", () => {
+    render(<ExportDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Physical" }));
+    const field = screen.getByDisplayValue("89") as HTMLInputElement;
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "" } });
+    expect(field.value).toBe("");          // was snapping to "1"
+    fireEvent.change(field, { target: { value: "5" } });
+    expect(field.value).toBe("5");         // was "15"
+    fireEvent.blur(field);
+    expect(field.value).toBe("5");
+  });
+
+  it("clamps the physical width on commit, not per keystroke", () => {
+    render(<ExportDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Physical" }));
+    const field = screen.getByDisplayValue("89") as HTMLInputElement;
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: "5000" } });
+    expect(field.value).toBe("5000");
+    fireEvent.blur(field);
+    expect(field.value).toBe("2000");
   });
 
   it("keeps an edited caption when the backdrop is clicked", () => {

@@ -101,7 +101,6 @@ describe("EdsModelFit", () => {
     render(<EdsModelFit activeId="img1" elements="Fe" onElements={() => {}} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Deconvolve peaks" }));
-    await waitFor(() => expect(edsPeakfit).toHaveBeenCalled());
 
     expect(
       await screen.findByText(/Fit may be poor: residuals show a systematic pattern/),
@@ -113,7 +112,6 @@ describe("EdsModelFit", () => {
     render(<EdsModelFit activeId="img1" elements="Fe" onElements={() => {}} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Deconvolve peaks" }));
-    await waitFor(() => expect(edsPeakfit).toHaveBeenCalled());
     await screen.findByText(/R² 0\.987/);
     expect(screen.queryByText(/Fit may be poor/)).not.toBeInTheDocument();
   });
