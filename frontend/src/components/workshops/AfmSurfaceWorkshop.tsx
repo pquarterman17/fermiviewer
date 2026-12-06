@@ -19,6 +19,7 @@ import {
 } from "../../lib/resultsExport";
 import { heightAnalysisKey } from "../../lib/analysisFreshness";
 import { isSpmHeightImage } from "../../lib/spm";
+import { onTabListKeyDown } from "../../lib/tabListKeys";
 import { useViewer } from "../../store/viewer";
 import AnalysisRegionSelect from "./AnalysisRegionSelect";
 import AfmWorkflowGuide from "./AfmWorkflowGuide";
@@ -268,7 +269,7 @@ export default function AfmSurfaceWorkshop() {
                 <span>Switch views without losing your place in the results</span>
               </div>
             </div>
-            <div className="fvd-afm-plot-tabs" role="tablist" aria-label="Surface plots">
+            <div className="fvd-afm-plot-tabs" role="tablist" aria-label="Surface plots" onKeyDown={(e) => onTabListKeyDown(e, true)}>
               <PlotTab plot="psd" active={activePlot} onSelect={setActivePlot}>Spectrum</PlotTab>
               <PlotTab plot="height" active={activePlot} onSelect={setActivePlot}>Heights</PlotTab>
               {result.slope_hist.angle.length > 0 && (
@@ -375,19 +376,6 @@ function PlotTab({
       tabIndex={active === plot ? 0 : -1}
       className="fvd-afm-plot-tab"
       onClick={() => onSelect(plot)}
-      onKeyDown={(event) => {
-        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-        const tabs = Array.from(
-          event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [],
-        );
-        const index = tabs.indexOf(event.currentTarget);
-        const nextIndex = event.key === "Home" ? 0
-          : event.key === "End" ? tabs.length - 1
-            : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-        event.preventDefault();
-        tabs[nextIndex]?.focus();
-        tabs[nextIndex]?.click();
-      }}
     >
       {children}
     </button>
