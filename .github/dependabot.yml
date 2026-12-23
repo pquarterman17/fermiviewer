@@ -38,6 +38,9 @@ updates:
       # typescript-eslint's peer range is <6.1.0; drop this once it supports TS 7.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # jsdom 31.3 breaks 5 frontend tests (theme/pointer-event behaviour); hold at 31.0.x until fixed.
+      - dependency-name: jsdom
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   # Tauri desktop shell (cargo)
   - package-ecosystem: cargo
