@@ -24,6 +24,10 @@ updates:
       python-minor-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # mypy 2.5 flags 11 numpy-stub false positives (no-any-return, operator); hold at 2.4.x.
+      - dependency-name: mypy
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   # Frontend SPA (npm)
   - package-ecosystem: npm
