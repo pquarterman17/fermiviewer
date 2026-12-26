@@ -89,7 +89,7 @@ dialog at a time. Details: [docs/api_auth.md](docs/api_auth.md), section 4.
 | Script injected into the page | Can open a dialog (a person must still pick). Gains no path access it did not have: the path-taking routes already accept paths from the page, under the policy above |
 | Another web page, DNS rebinding | Refused by the Host and Origin checks; no token cookie |
 | Another local port or app | Foreign Origin: 403 |
-| A local process holding the token | No Origin: 403 on the dialog route. (It could already call the other routes; the token is the boundary there) |
+| A local process holding the token | Not stopped: it can send the Origin header itself and open a dialog (a person must still pick). It could already call the path-taking routes; the token is the boundary against local processes, and the Origin check only stops browsers |
 | Another OS user | No token, and cannot reach the anonymous pipes |
 | Same-user process injection | Out of scope, as above |
 
