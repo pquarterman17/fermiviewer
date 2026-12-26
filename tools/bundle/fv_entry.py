@@ -6,7 +6,13 @@ the spec has a stable target and the package itself stays untouched.
 
 import multiprocessing
 
-from fermiviewer.server import main
+from fermiviewer.shell_channel import claim_from_argv
+
+# --shell-channel stdio: take stdin/stdout for the shell's protocol before the
+# server (and everything it imports) can print to them.
+claim_from_argv()
+
+from fermiviewer.server import main  # noqa: E402
 
 if __name__ == "__main__":
     # a frozen executable must hand spawned worker processes (the force-map

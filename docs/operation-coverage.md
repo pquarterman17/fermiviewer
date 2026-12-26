@@ -9,7 +9,7 @@ Route and op inventories are read live from the app and registry at generation t
 
 ## Summary
 
-- **195** HTTP endpoints; **90** perform analysis, 3 are physics-table lookups, and 102 are allowlisted infrastructure.
+- **196** HTTP endpoints; **90** perform analysis, 3 are physics-table lookups, and 103 are allowlisted infrastructure.
 - **80 of 90** analysis endpoints are backed by a registered op (the `/api/filter` row alone carries 14); the registry holds **99** ops in total.
 - Registered-op reach IS headless reach: batch recipes, folder watch, `fv --script`, and the Python API all resolve steps through the same registry and cannot call anything else.
 - Remaining item-3 work: wave A (0), wave B (0), wave C (0), wave D (0) endpoints; 10 are parked behind the item-8/9 activation gates. Item 3 does not close while any analysis row lacks a wave or a named gate â€” every endpoint is assigned, none is silently deferred.
@@ -194,6 +194,7 @@ Session, project, render, export, jobs, calibration-store and dataset plumbing â
 - `DELETE /api/calibration/{key:path}`
 - `POST /api/composite/register`
 - `GET /api/debug/report`
+- `POST /api/desktop/dialog`
 - `GET /api/dev/sample-files`
 - `POST /api/diffraction/phases/import`
 - `DELETE /api/diffraction/phases/{name}`

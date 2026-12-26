@@ -48,6 +48,8 @@ __all__ = [
     "new_token",
     "resolve_token",
     "set_cookie_value",
+    "set_shell_cookie_value",
+    "shell_cookie_name",
     "strip_token_query",
     "tokens_equal",
 ]
@@ -60,6 +62,9 @@ DEV_BOOTSTRAP_PATH = "/api/auth/bootstrap"
 TOKEN_HEADER = "x-fermiviewer-token"
 TOKEN_QUERY = "token"
 COOKIE_PREFIX = "fv_token_"
+# Not the token: the readable marker that a native shell's file dialogs are
+# attached (web_guard; docs/api_auth.md "Native file dialogs").
+SHELL_COOKIE_PREFIX = "fv_shell_"
 
 # A user-supplied FV_API_TOKEN must be URL- and cookie-safe as-is (it goes
 # into a query string and a Set-Cookie value unescaped) and long enough not
@@ -113,6 +118,22 @@ def cookie_name(port: int | None) -> str:
 def set_cookie_value(name: str, token: str) -> str:
     """A ``Set-Cookie`` value: session-only, HttpOnly, SameSite=Strict, Path=/."""
     return f"{name}={token}; HttpOnly; SameSite=Strict; Path=/"
+
+
+def shell_cookie_name(port: int | None) -> str:
+    """The per-port name of the native-shell marker cookie (``fv_shell_8000``)."""
+    return f"{SHELL_COOKIE_PREFIX}{port if port is not None else 0}"
+
+
+def set_shell_cookie_value(name: str, shell: str | None) -> str:
+    """A ``Set-Cookie`` value telling the page a native shell's dialogs are
+    attached, or, for ``shell=None``, clearing that marker. Not a secret and
+    deliberately readable by the page (no HttpOnly): it only selects whether
+    the page asks for a native dialog or falls back to typing a path, and the
+    dialog route is still token- and Origin-checked."""
+    if shell is None:
+        return f"{name}=; Max-Age=0; SameSite=Strict; Path=/"
+    return f"{name}={shell}; SameSite=Strict; Path=/"
 
 
 def strip_token_query(query: str) -> str:

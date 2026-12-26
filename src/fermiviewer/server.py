@@ -167,6 +167,9 @@ def create_app(
         dev_origins_from_env() if dev_origins is None else dev_origins
     )
     app.state.api_token = resolve_token() if api_token is None else api_token
+    # Native file dialogs (routes/desktop_dialog.py): None unless a desktop
+    # shell attaches them (shell_server.attach_shell).
+    app.state.desktop_dialogs = None
     # Body caps while the body streams (413) — inside the guard, so an
     # unauthenticated request is refused before its size matters.
     app.add_middleware(BodyLimitMiddleware)
@@ -322,9 +325,13 @@ def main() -> None:
     import uvicorn
 
     from fermiviewer import launch
+    from fermiviewer.shell_server import claim_shell_channel, shell_session
 
     parser = _build_parser()
     args = parser.parse_args()
+    # --shell-channel stdio: from here stdout is the shell's protocol pipe and
+    # every print below goes to devnull (fermiviewer.shell_channel).
+    shell_streams = claim_shell_channel(parser, args)
 
     if args.script:
         import sys
@@ -415,7 +422,10 @@ def main() -> None:
     )
     _server = server
     _start_parent_watch(args.parent_pid)
-    _serve_until_interrupted(server, sock)
+    # The shell's shutdown line, or its end of the pipe closing, stops the
+    # server; its reader starts only now, after get_app()'s heavy imports.
+    with shell_session(get_app(), shell_streams, _request_shutdown):
+        _serve_until_interrupted(server, sock)
 
 
 def _serve_until_interrupted(server: uvicorn.Server, sock: socket.socket) -> None:

@@ -1002,6 +1002,9 @@ INFRASTRUCTURE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/calibration/apply"),
     ("POST", "/api/calibration/clear"),
     ("DELETE", "/api/calibration/{key:path}"),
+    # native file dialog for the desktop shells (routes/desktop_dialog.py):
+    # asks a path, analyses nothing
+    ("POST", "/api/desktop/dialog"),
     # known standards and derived factor sets (ADR 0011): stores, like the
     # profile entries below. The two endpoints that actually MEASURE
     # something -- /factors/derive and /factors/{id}/transfer -- are

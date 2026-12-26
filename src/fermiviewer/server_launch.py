@@ -180,6 +180,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help="with --script: output directory for derived images (TIFF), "
         "value tables (CSV/JSON), and provenance (default: ./fv-script-out)",
     )
+    from fermiviewer.shell_server import add_shell_channel_argument
+
+    add_shell_channel_argument(parser)
     return parser
 
 
@@ -262,6 +265,17 @@ def _webview_start_kwargs(
     return kwargs
 
 
+def _attach_webview_dialogs(app: Any, window: Any) -> None:
+    """Back ``POST /api/desktop/dialog`` with this window's own file dialogs
+    (before the page loads: the index tells it so with the ``fv_shell_<port>``
+    marker). ``FV_NATIVE_BRIDGE=0`` leaves the page on typed paths."""
+    from fermiviewer.desktop_pywebview import PywebviewDialogs
+    from fermiviewer.shell_server import bridge_enabled
+
+    if window is not None and bridge_enabled():
+        app.state.desktop_dialogs = PywebviewDialogs(window)
+
+
 def _run_desktop() -> None:
     """Desktop standalone (handoff §11 option B): uvicorn in a thread,
     pywebview native window on top — pure Python, no Rust toolchain.
@@ -312,8 +326,9 @@ def _run_desktop() -> None:
     while time.monotonic() < deadline and not _health_ok(_srv._HOST, _srv._PORT):
         time.sleep(0.25)
 
+    app = _srv.get_app()
     try:
-        webview.create_window(
+        window = webview.create_window(
             "FermiViewer",
             # the launch URL: the index trades its token for the HttpOnly cookie
             launch_url(f"http://{_srv._HOST}:{_srv._PORT}", _srv.get_app().state.api_token),
@@ -322,6 +337,7 @@ def _run_desktop() -> None:
             min_size=(1024, 700),
             background_color="#16141d",
         )
+        _attach_webview_dialogs(app, window)
         from fermiviewer.usermeta import config_dir
 
         storage = config_dir() / "webview"
@@ -330,6 +346,7 @@ def _run_desktop() -> None:
     except Exception as e:
         print(f"--desktop: {_WEBVIEW_BACKEND_HINT}\n(error: {e})")
     finally:
+        app.state.desktop_dialogs = None
         server.should_exit = True
         t.join(timeout=5)
 
