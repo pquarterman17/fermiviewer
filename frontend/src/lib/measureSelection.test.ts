@@ -46,7 +46,18 @@ describe("visibleSelectedMeasures", () => {
     }
   });
 
-  it("keeps the unfiltered selection in side-by-side, whose panes draw measures", () => {
+  it("in side-by-side, prefers what is selected on the active image", () => {
+    const s = { ...base, compareSet: ["a", "b"], compareMode: "sidebyside" as const };
+    // a marquee left elsewhere does not hide the measure selected here
+    expect(
+      visibleSelectedMeasures({ ...s, selectedMeasure: "a1", selectedMulti: ["b1"] }),
+    ).toEqual(["a1"]);
+    expect(
+      visibleSelectedMeasures({ ...s, selectedMulti: ["a2", "b1"], selectedMeasure: "a1" }),
+    ).toEqual(["a2"]);
+  });
+
+  it("in side-by-side, a selection only on another pane is returned unfiltered", () => {
     const s = { ...base, compareSet: ["a", "b"], compareMode: "sidebyside" as const };
     expect(visibleSelectedMeasures({ ...s, selectedMeasure: "b1" })).toEqual(["b1"]);
     expect(visibleSelectedMeasures({ ...s, selectedMulti: ["b1"] })).toEqual(["b1"]);

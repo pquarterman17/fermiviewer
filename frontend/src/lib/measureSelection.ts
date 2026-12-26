@@ -29,19 +29,22 @@ export function liveMulti(selectedMulti: string[], measures: Measure[]): string[
 /** The measures of the active image that show as selected: the marquee
  *  selection when it has any there, else the single selected measure. Empty
  *  while a split / flicker / subtract compare replaces the stage, because
- *  those views draw no measures. Side-by-side panes draw measures of images
- *  that need not be the active one, so that mode keeps the unfiltered
- *  selection it always had. */
+ *  those views draw no measures.
+ *
+ *  Side-by-side panes also draw measures of images that are not the active
+ *  one. A selection that is only on such a pane is returned as it is: Delete
+ *  then removes nothing from the active image (as it always did there), and
+ *  does not fall through to "close image" while a selection is on screen. */
 export function visibleSelectedMeasures(s: MeasureSelectionState): string[] {
   if (!s.activeId) return [];
-  if (s.compareSet !== null) {
-    if (s.compareMode !== "sidebyside") return [];
-    if (s.selectedMulti.length > 0) return s.selectedMulti;
-    return s.selectedMeasure ? [s.selectedMeasure] : [];
-  }
+  const sideBySide = s.compareSet !== null && s.compareMode === "sidebyside";
+  if (s.compareSet !== null && !sideBySide) return [];
   const here = s.measures[s.activeId] ?? [];
   const multi = liveMulti(s.selectedMulti, here);
   if (multi.length > 0) return multi;
   const one = s.selectedMeasure;
-  return one && here.some((m) => m.id === one) ? [one] : [];
+  if (one && here.some((m) => m.id === one)) return [one];
+  if (!sideBySide) return [];
+  if (s.selectedMulti.length > 0) return s.selectedMulti;
+  return one ? [one] : [];
 }

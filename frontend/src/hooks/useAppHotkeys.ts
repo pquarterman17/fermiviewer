@@ -290,7 +290,10 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
                 useStageInfo.getState().setProfile(null);
               }
             }
-            if (s.selectedMulti.length > 0) s.setSelectedMulti([]);
+            // drop only what was acted on: a marquee held for another image
+            // is still drawn as selected when the user returns to it
+            const kept = s.selectedMulti.filter((id) => !picked.includes(id));
+            if (kept.length !== s.selectedMulti.length) s.setSelectedMulti(kept);
           } else {
             const ids = s.selected.length
               ? [...s.selected]

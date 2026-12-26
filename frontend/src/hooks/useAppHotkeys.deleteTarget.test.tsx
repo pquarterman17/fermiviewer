@@ -70,11 +70,15 @@ describe("Delete and the measure selection the user can see", () => {
     confirm = vi.fn(() => false);
     vi.stubGlobal("confirm", confirm);
     useViewer.setState({
-      order: ["a", "b"],
+      order: ["a", "b", "c"],
       activeId: "a",
       selected: ["a"],
       images: {},
-      measures: { a: [ring("a1", 0.1), ring("a2", 0.5)], b: [ring("b1", 0.3)] },
+      measures: {
+        a: [ring("a1", 0.1), ring("a2", 0.5)],
+        b: [ring("b1", 0.3)],
+        c: [ring("c1", 0.3)],
+      },
       selectedMeasure: null,
       selectedMulti: ["a1", "a2"],
       undoStack: [],
@@ -123,6 +127,10 @@ describe("Delete and the measure selection the user can see", () => {
     expect(view.container.querySelector("polygon")).toBeNull();
     key("Delete");
     expect(ids("a")).toEqual(["a1", "a2"]);
+    // with nothing showing as selected, Delete is the "close image" key: it
+    // asks first, exactly as it does in a compare with no selection at all
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(state().order).toEqual(["a", "b", "c"]);
   });
 
   it("does not delete a single selected measure while a compare view hides it", () => {
@@ -132,5 +140,49 @@ describe("Delete and the measure selection the user can see", () => {
     act(() => state().setSelectedMeasure("a1"));
     key("Delete");
     expect(ids("a")).toEqual(["a1", "a2"]);
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a marquee held for another image when it deletes the measure selected here", () => {
+    key("ArrowRight");
+    act(() => state().setSelectedMeasure("b1"));
+    key("Delete");
+    expect(ids("b")).toEqual([]);
+    // image a still draws a1 and a2 as selected when the user returns to it
+    expect(state().selectedMulti).toEqual(["a1", "a2"]);
+  });
+
+  describe("side by side", () => {
+    beforeEach(() => {
+      // panes show a and b; the marquee was left on c, which no pane shows
+      useViewer.setState({
+        activeId: "b",
+        selected: ["b"],
+        compareSet: ["a", "b"],
+        compareMode: "sidebyside",
+        selectedMeasure: "b1",
+        selectedMulti: ["c1"],
+      });
+    });
+
+    it("deletes the measure selected on the active image on the first press", () => {
+      key("Delete");
+      expect(ids("b")).toEqual([]);
+      expect(ids("c")).toEqual(["c1"]);
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("the arrows nudge that polygon", () => {
+      key("ArrowRight");
+      expect(state().measures.b[0].pts[0].x).toBeCloseTo(0.31);
+    });
+
+    it("a selection on a pane that is not the active image never becomes 'close image'", () => {
+      // pane a shows a1 as selected while b is the active image
+      useViewer.setState({ selectedMeasure: "a1", selectedMulti: [] });
+      key("Delete");
+      expect(confirm).not.toHaveBeenCalled();
+      expect(state().order).toEqual(["a", "b", "c"]);
+    });
   });
 });
