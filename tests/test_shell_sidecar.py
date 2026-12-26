@@ -116,15 +116,37 @@ class Sidecar:
     def stderr(self) -> str:
         return self.log.read_text(errors="replace")
 
-    def request(self, timeout: float = START_S) -> dict[str, Any]:
-        """The next protocol line the sidecar wrote (it must be a dialog)."""
+    def line(self, timeout: float = START_S) -> dict[str, Any]:
+        """The next protocol line the sidecar wrote."""
         try:
             line = self._lines.get(timeout=timeout)
         except queue.Empty:
-            pytest.fail(f"no request from the sidecar:\n{self.stderr()}")
-        message = json.loads(line)
+            pytest.fail(f"no line from the sidecar:\n{self.stderr()}")
+        return json.loads(line)  # type: ignore[no-any-return]
+
+    def request(self, timeout: float = START_S) -> dict[str, Any]:
+        """The next protocol line the sidecar wrote (it must be a dialog)."""
+        message = self.line(timeout)
         assert message["op"] == "dialog", message
-        return message  # type: ignore[no-any-return]
+        return message
+
+    def post(self, path: str, body: dict[str, Any]) -> tuple[int, Any]:
+        """POST a JSON body the way the page does."""
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}",
+            data=json.dumps(body).encode("utf-8"),
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Origin": f"http://127.0.0.1:{self.port}",
+                "X-FermiViewer-Token": TOKEN,
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=START_S) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.load(exc)
 
     def send(self, message: dict[str, Any]) -> None:
         assert self.proc.stdin is not None
@@ -346,3 +368,28 @@ def test_stopping_with_the_shell_runs_the_servers_own_exit(tmp_path: Path, how: 
         assert "Application shutdown complete" in process.stderr()
     finally:
         process.kill()
+
+
+def test_the_close_guard_notices_cross_the_pipe_in_order(sidecar: Sidecar) -> None:
+    """The page's half of the close guard, through the real server: each
+    ``/api/desktop/window/*`` call is one line on the shell's pipe, in the
+    order the page made them, and a decision that names no request is not."""
+    sidecar.wait_healthy()
+    window = "/api/desktop/window/"
+    assert sidecar.post(window + "close_guard", {"armed": True}) == (200, {"ok": True})
+    assert sidecar.post(window + "close_ack", {}) == (200, {"ok": True})
+    assert sidecar.post(window + "close_decision", {"close": True})[0] == 422
+    ok = (200, {"ok": True})
+    assert sidecar.post(window + "close_decision", {"close": False, "seq": 1}) == ok
+    assert sidecar.post(window + "close_decision", {"close": True, "seq": 2}) == ok
+    assert [sidecar.line() for _ in range(4)] == [
+        {"op": "close_guard", "armed": True},
+        {"op": "close_ack"},
+        {"op": "close_decision", "close": False, "seq": 1},
+        {"op": "close_decision", "close": True, "seq": 2},
+    ]
+    # Saying "close" does not stop the server: only the shell does that.
+    assert sidecar.proc.poll() is None
+    sidecar.send({"op": "shutdown"})
+    assert sidecar.wait_exit() == 0, sidecar.stderr()
+    assert len(sidecar.stdout) == 4, b"".join(sidecar.stdout)

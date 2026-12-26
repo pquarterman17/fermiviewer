@@ -1,13 +1,15 @@
 """The private pipe between the server and a native desktop shell.
 
 The installed app's shell (Tauri) spawns this server as a sidecar with
-``--shell-channel stdio``. The server needs the shell for one thing: showing a
-native file dialog (``POST /api/desktop/dialog``, routes/desktop_dialog.py).
+``--shell-channel stdio``. The server needs the shell for two things: showing
+a native file dialog (``POST /api/desktop/dialog``, routes/desktop_dialog.py)
+and passing on the page's half of the close guard
+(``POST /api/desktop/window/*``, routes/desktop_window.py).
 Only the process that holds the other end of these anonymous pipes can answer
 a dialog: an HTTP route may ask for one, but cannot supply its result. The
 page itself gets no Tauri IPC. Ported from quantized's
 ``desktop_shell_channel.py`` (its plans/TAURI_NATIVE_BRIDGE_PLAN.md); the wire
-protocol is the same, minus the close-guard notices FermiViewer does not have.
+protocol is the same.
 
 Wire protocol
 -------------
@@ -36,6 +38,21 @@ Reply, shell -> server (stdin), one per request, in any order::
 Paths must be absolute and valid Unicode (a path the shell cannot represent
 exactly is an ``error``, never a lossy string).
 
+Notices, server -> shell (stdout): the page's half of the close guard, from
+the ``/api/desktop/window/*`` routes. They carry no ``id`` and get no reply:
+they are ordered on the one pipe, and the shell ignores one that does not fit
+its state (src-tauri/src/close_guard.rs)::
+
+    {"op": "close_guard", "armed": true}      # hold a close and ask the page
+    {"op": "close_ack"}                       # the page received the question
+    {"op": "close_decision", "close": false, "seq": 3}  # its answer to request 3
+
+The shell asks by dispatching an ``fv:close-requested`` DOM event in the page,
+not over this pipe. The event's ``detail.seq`` numbers the request, and a
+decision is honoured only if its ``seq`` is the newest number the shell sent
+(one without ``seq`` never is). End of file on the server's stdout disarms the
+guard.
+
 Unsolicited, shell -> server::
 
     {"op": "shutdown"}
@@ -63,6 +80,7 @@ __all__ = [
     "ShellChannel",
     "ShellChannelError",
     "ShellDialogs",
+    "ShellWindow",
     "claim_from_argv",
     "claim_stdio",
     "claimed_stdio",
@@ -147,6 +165,13 @@ class ShellChannel:
         if reply.get("error") is not None:
             raise ShellChannelError(str(reply["error"]))
         return reply
+
+    def notify(self, op: str, payload: Mapping[str, Any] | None = None) -> None:
+        """Send a notice (no ``id``, no reply). Raises :class:`ShellChannelError`."""
+        if self.closed.is_set():
+            raise ShellChannelError("shell channel is closed")
+        message = {"op": op, **(payload or {})}
+        self._write(json.dumps(message).encode("utf-8") + b"\n")
 
     def close(self) -> None:
         self._finish("closed", notify=False)
@@ -290,6 +315,25 @@ class ShellDialogs:
         ):
             raise ShellChannelError("malformed dialog reply")
         return list(paths)
+
+
+class ShellWindow:
+    """The page's half of the close guard, passed on to the shell that owns
+    the window (src-tauri/src/close_guard.rs). Nothing here can close the
+    window by itself: the shell honours a decision only while it holds a close
+    the user asked for, and only one naming the newest request it sent."""
+
+    def __init__(self, channel: ShellChannel) -> None:
+        self._channel = channel
+
+    def close_guard(self, armed: bool) -> None:
+        self._channel.notify("close_guard", {"armed": armed})
+
+    def close_ack(self) -> None:
+        self._channel.notify("close_ack")
+
+    def close_decision(self, close: bool, seq: int) -> None:
+        self._channel.notify("close_decision", {"close": close, "seq": seq})
 
 
 def _private_fd(fd: int) -> int:

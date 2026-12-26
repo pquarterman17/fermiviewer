@@ -1005,6 +1005,11 @@ INFRASTRUCTURE: tuple[tuple[str, str], ...] = (
     # native file dialog for the desktop shells (routes/desktop_dialog.py):
     # asks a path, analyses nothing
     ("POST", "/api/desktop/dialog"),
+    # the page's half of the desktop shell's close guard
+    # (routes/desktop_window.py): window control, analyses nothing
+    ("POST", "/api/desktop/window/close_ack"),
+    ("POST", "/api/desktop/window/close_decision"),
+    ("POST", "/api/desktop/window/close_guard"),
     # known standards and derived factor sets (ADR 0011): stores, like the
     # profile entries below. The two endpoints that actually MEASURE
     # something -- /factors/derive and /factors/{id}/transfer -- are

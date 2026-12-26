@@ -170,6 +170,9 @@ def create_app(
     # Native file dialogs (routes/desktop_dialog.py): None unless a desktop
     # shell attaches them (shell_server.attach_shell).
     app.state.desktop_dialogs = None
+    # The close guard (routes/desktop_window.py): None unless the shell that
+    # owns the window can hold a close back (the installed app's).
+    app.state.desktop_window = None
     # Body caps while the body streams (413) — inside the guard, so an
     # unauthenticated request is refused before its size matters.
     app.add_middleware(BodyLimitMiddleware)

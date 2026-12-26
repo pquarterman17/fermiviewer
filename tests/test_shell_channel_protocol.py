@@ -95,3 +95,12 @@ def test_the_shells_shutdown_line_ends_the_session(
     shell.send(case["line"].encode("utf-8") + b"\n")
     assert shell.ended.wait(timeout=10)
     assert shell.closes == ["shutdown"]
+
+
+@pytest.mark.parametrize("case", _cases("notice"))
+def test_the_close_guard_notices_are_written_as_the_shell_reads_them(
+    case: dict[str, Any], shell: FakeShell
+) -> None:
+    getattr(sc.ShellWindow(shell.channel), case["method"])(*case["args"])
+    assert shell.wait_notice() == case["want"] == json.loads(case["line"])
+    assert shell.requests == []  # a notice has no id and waits for no reply

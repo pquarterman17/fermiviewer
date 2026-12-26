@@ -32,7 +32,7 @@ from fermiviewer.io.registry import supported_extensions
 from fermiviewer.security import is_own_origin
 from fermiviewer.shell_channel import ShellChannelError, WireKind
 
-__all__ = ["DialogProvider", "require_dialogs", "router"]
+__all__ = ["DialogProvider", "GatedRoute", "require_dialogs", "router"]
 
 _T = TypeVar("_T")
 
@@ -82,7 +82,7 @@ def require_dialogs(request: Request) -> DialogProvider:
     return dialogs
 
 
-class _GatedRoute(APIRoute):
+class GatedRoute(APIRoute):
     """Runs :func:`require_dialogs` BEFORE the body is read, so a refused (or
     dormant) route answers 404/403 whatever the body holds."""
 
@@ -96,7 +96,7 @@ class _GatedRoute(APIRoute):
         return gated
 
 
-router = APIRouter(prefix="/api/desktop", tags=["desktop"], route_class=_GatedRoute)
+router = APIRouter(prefix="/api/desktop", tags=["desktop"], route_class=GatedRoute)
 
 
 class DialogRequest(BaseModel):
