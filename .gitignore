@@ -81,3 +81,7 @@ CLAUDE.md
 .agents/
 .codex/
 AGENTS.md
+
+# per-machine Gemini CLI / Antigravity config (same policy)
+.gemini/
+GEMINI.md
