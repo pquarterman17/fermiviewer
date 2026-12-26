@@ -13,6 +13,20 @@ commit list.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- Dev dependency: `jsdom` 31.3. The test setup now reports a dark OS through
+  jsdom's own `matchMedia` and tolerates pointer capture for synthetic
+  pointers, so the Dependabot hold on jsdom minor bumps is lifted.
+
+### Fixed
+- Release workflow: `latest.json` is now published when one installer build
+  fails (for example macOS), so the Windows update check keeps working for
+  that release. It is still not published without the Windows installer and
+  its signature, while a build is still queued, after a cancelled run, or on a
+  PyPI-only dispatch; `SHA256SUMS` waits for it.
+
 ## [0.12.2] - 2026-12-06
 
 Fixes and small features ported from the sibling app quantized, plus
