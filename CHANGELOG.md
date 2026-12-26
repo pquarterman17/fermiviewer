@@ -36,6 +36,11 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   stays on screen frozen meanwhile. The server also exits as soon as the
   shell's pipe closes, so a crashed shell no longer leaves it running for up
   to two seconds.
+- Installing an update from the "Update available" prompt (Windows) now
+  asks the local server to shut down first, like closing the window does.
+  Before, the app exited from inside the updater and the server was left to
+  notice, while the installer was already starting. Checked by compiling for
+  Windows only; not yet run in a packaged build.
 - Under the desktop shell the local server's access log goes to stderr (its
   stdout is the shell's private pipe), so `cargo tauri dev` still shows the
   requests.

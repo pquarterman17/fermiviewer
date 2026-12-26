@@ -294,3 +294,55 @@ def test_the_flag_is_refused_with_the_other_launch_modes(tmp_path: Path, other: 
     assert done.returncode == 2
     assert done.stdout == b""
     assert b"cannot be combined" in done.stderr
+
+
+def _minimal_mib() -> bytes:
+    """A 1-chip, 2x8 R64 .mib with one frame: the smallest file the 4D reader
+    accepts (as in tests/test_api_fourd.py)."""
+    fields = ["MQ1", "000001", "00128", "01", "0008", "0002", "R64", "   1x1", "0F"]
+    header = (",".join(fields) + ",").encode("ascii")
+    return header + b" " * (128 - len(header)) + bytes(16)
+
+
+@pytest.mark.parametrize("how", ["eof", "shutdown"])
+def test_stopping_with_the_shell_runs_the_servers_own_exit(tmp_path: Path, how: str) -> None:
+    """Asked to stop by the shell (or left by it), the server goes through its
+    normal lifespan exit: the copy of an uploaded 4D file, which it keeps
+    locked for the session, is deleted. An exit code of 0 alone would not
+    show that, because the 5 s watchdog also exits 0."""
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    process = Sidecar(tmp_path, extra_env=dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(temp)))
+    try:
+        process.wait_healthy()
+        boundary = "fvtestboundary"
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="files"; filename="up.mib"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        ).encode() + _minimal_mib() + f"\r\n--{boundary}--\r\n".encode()
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{process.port}/api/session/upload",
+            data=body,
+            method="POST",
+            headers={
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                "Origin": f"http://127.0.0.1:{process.port}",
+                "X-FermiViewer-Token": TOKEN,
+            },
+        )
+        with urllib.request.urlopen(request, timeout=START_S) as response:
+            assert json.load(response)[0]["is_fourd"] is True
+        copies = list(temp.glob("fv_upload4d_*"))
+        assert len(copies) == 1 and any(copies[0].iterdir())
+
+        if how == "eof":
+            assert process.proc.stdin is not None
+            process.proc.stdin.close()
+        else:
+            process.send({"op": "shutdown"})
+        assert process.wait_exit() == 0, process.stderr()
+        assert not copies[0].exists()
+        assert "Application shutdown complete" in process.stderr()
+    finally:
+        process.kill()

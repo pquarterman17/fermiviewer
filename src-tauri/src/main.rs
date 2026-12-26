@@ -20,8 +20,9 @@
 //
 // Shell channel (shell_channel.rs): the sidecar's stdin/stdout are private
 // pipes to this shell. The server asks over them for native file dialogs, and
-// is asked over them to shut down (server_proc.rs; never on the UI thread
-// while the window is shown). The page gets no Tauri IPC.
+// is asked over them to shut down on every way out: the window's close, the
+// application menu's Quit and the updater (server_proc.rs, updater.rs; never
+// on the UI thread while the window is shown). The page gets no Tauri IPC.
 
 #![cfg_attr(
     all(not(debug_assertions), target_os = "windows"),
@@ -31,6 +32,8 @@
 mod server_proc;
 mod shell_channel;
 mod shutdown;
+#[cfg(target_os = "windows")]
+mod updater;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -214,52 +217,6 @@ fn wait_for_health(timeout: Duration, port: u16) -> bool {
     false
 }
 
-/// Background auto-update (Rust-driven): check GitHub Releases for a newer
-/// SIGNED build; if one exists, ask the user, then download + install +
-/// restart. Any failure (offline, no update, bad/absent manifest) is silent
-/// — it must never block or disrupt a normal launch.
-///
-/// WINDOWS ONLY: macOS/Linux builds are unsigned (a self-replaced .app would
-/// trip Gatekeeper) and .deb isn't an updater target, so those platforms use
-/// the manual path (Help ▸ Check for Updates → the .dmg/.deb) instead.
-#[cfg(target_os = "windows")]
-async fn check_for_update(app: tauri::AppHandle) {
-    use tauri_plugin_updater::UpdaterExt;
-    let Ok(updater) = app.updater() else {
-        return;
-    };
-    let update = match updater.check().await {
-        Ok(Some(u)) => u,
-        _ => return, // up to date, offline, or manifest unreachable → quiet
-    };
-
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let msg = format!(
-        "FermiViewer {} is available (you have {}).\n\n\
-         Download and restart to update now?",
-        update.version, update.current_version
-    );
-    let proceed = app
-        .dialog()
-        .message(msg)
-        .title("Update available")
-        .kind(MessageDialogKind::Info)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            "Update & Restart".to_string(),
-            "Later".to_string(),
-        ))
-        .blocking_show();
-    if !proceed {
-        return;
-    }
-
-    // download_and_install runs the NSIS/.app updater bundle and verifies it
-    // against the pubkey baked into tauri.conf.json; restart on success.
-    if update.download_and_install(|_, _| {}, || {}).await.is_ok() {
-        app.restart();
-    }
-}
-
 /// Bring the existing window to the foreground. Called when the user
 /// launches a second copy (single-instance short-circuits the new process
 /// before it can spawn a rival shell + sidecar). Nothing to show once the
@@ -333,11 +290,11 @@ fn main() {
             });
 
             // background auto-update check — Windows only (macOS/Linux use
-            // the manual path; see check_for_update)
+            // the manual path; see updater.rs)
             #[cfg(target_os = "windows")]
             {
                 let update_handle = app.handle().clone();
-                tauri::async_runtime::spawn(check_for_update(update_handle));
+                tauri::async_runtime::spawn(updater::check_for_update(update_handle));
             }
 
             Ok(())
