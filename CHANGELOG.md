@@ -23,6 +23,13 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   there, and in a split, flicker or subtract compare Delete removed the
   selected measures although that view does not draw them. Delete and the
   polygon keys now use only the selection drawn on the active image.
+- **The keyboard works again after a dialog opened from the menu bar.**
+  Closing a dialog chosen from a menu (Preferences, Export, Keyboard
+  Shortcuts and the others) left focus on that menu's title when nothing had
+  focus before, so the arrow keys walked the menu titles and Delete did
+  nothing until the user clicked the image. Focus now goes to the stage; it
+  still returns to the control that had focus before the menu when there
+  was one.
 
 ## [0.12.2] - 2026-12-06
 
