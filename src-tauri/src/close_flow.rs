@@ -125,19 +125,19 @@ fn perform(app: &AppHandle, action: Action) {
 }
 
 fn ask_page(app: &AppHandle, seq: u64) {
-    let Some(window) = app.get_webview_window(MAIN_LABEL) else {
-        sent(app, seq, false);
-        return;
-    };
-    // The question must be visible (Quit from the menu or an update, with the
-    // window minimized).
-    let _ = window.show();
-    let _ = window.unminimize();
-    let _ = window.set_focus();
-    // Numbers are given out in order, under the lock, but sent outside it, so
-    // they can arrive out of order: the page drops an older one.
-    let ok = window.eval(ask_script(seq)).is_ok();
+    let ok = app.get_webview_window(MAIN_LABEL).is_some_and(|window| {
+        // The question must be visible (Quit from the menu or an update,
+        // with the window minimized).
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        // Numbers are given out in order, under the lock, but sent outside
+        // it, so they can arrive out of order: the page drops an older one.
+        window.eval(ask_script(seq)).is_ok()
+    });
     sent(app, seq, ok);
+    // Also when nothing was sent (or there is no window to send to): the
+    // deadline is running either way, and only this ends it.
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(ACK_TIMEOUT);
