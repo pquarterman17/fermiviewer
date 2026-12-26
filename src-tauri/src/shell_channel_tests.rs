@@ -172,7 +172,7 @@ fn requests_are_answered_in_turn_through_failures() {
         input.extend_from_slice(b"\nnoise\n");
     }
     input.extend_from_slice(b"{\"id\": 9, \"op\": \"dialog\"}\n");
-    pump(Cursor::new(input), requests);
+    pump(Cursor::new(input), requests, |_| {});
     let mut sent = Vec::new();
     serve(
         queue,
@@ -225,8 +225,82 @@ fn a_server_that_ignores_the_request_is_killed() {
     assert!(started.elapsed() < Duration::from_secs(30));
 }
 
+#[test]
+fn close_guard_notices_parse() {
+    for case in cases("notice") {
+        let want: Notice = serde_json::from_value(case["want"].clone()).unwrap();
+        assert_eq!(
+            parse_line(line_of(&case)),
+            Some(Incoming::Notice(want)),
+            "{case}"
+        );
+    }
+}
+
+#[test]
+fn notices_are_delivered_past_the_dialog_queue_and_eof_is_reported() {
+    let (requests, queue) = channel();
+    let mut input = Vec::new();
+    for case in cases("notice") {
+        input.extend_from_slice(line_of(&case));
+        input.push(b'\n');
+    }
+    let seen = std::cell::RefCell::new(Vec::new());
+    pump(Cursor::new(input), requests, |n| seen.borrow_mut().push(n));
+    assert_eq!(
+        seen.into_inner(),
+        [
+            Notice::Guard { armed: true },
+            Notice::Guard { armed: false },
+            Notice::Ack,
+            Notice::Decision {
+                close: true,
+                seq: Some(2),
+            },
+            Notice::Decision {
+                close: false,
+                seq: Some(1),
+            },
+            Notice::Gone,
+        ]
+    );
+    assert!(queue.try_recv().is_err());
+}
+
+#[test]
+fn a_decision_without_a_number_parses_as_unnumbered() {
+    // The guard refuses it (close_guard.rs); it is not junk on the wire.
+    assert_eq!(
+        parse_line(br#"{"op": "close_decision", "close": true}"#),
+        Some(Incoming::Notice(Notice::Decision {
+            close: true,
+            seq: None,
+        }))
+    );
+}
+
+/// POST a JSON body to the real server the way the page does.
+fn post(port: u16, token: &str, path: &str, body: &str) -> String {
+    use std::io::Read;
+
+    let request = format!(
+        "POST {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\
+         Origin: http://127.0.0.1:{port}\r\nX-FermiViewer-Token: {token}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream.write_all(request.as_bytes()).expect("send");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).expect("read");
+    response
+}
+
 /// The Rust channel against the real Python server over real pipes, with the
-/// dialog itself faked. Needs a Python that can import fermiviewer, so it is
+/// dialog itself faked. Then the close guard end to end: this test is the
+/// page (it posts to the window routes), the real server forwards, the real
+/// pump delivers and the real guard (`close_guard::Held`) decides. Only the
+/// window and the script that asks the page are missing. Needs a Python that can import fermiviewer, so it is
 /// run by hand, from src-tauri (the path must be absolute: the server is
 /// started in the repo root):
 ///
@@ -234,8 +308,9 @@ fn a_server_that_ignores_the_request_is_killed() {
 #[test]
 #[ignore = "needs a Python environment with fermiviewer; run by hand"]
 fn a_real_sidecar_is_served_and_stopped_gracefully() {
-    use std::io::Read;
     use std::process::Command;
+
+    use crate::close_guard::{Action, Event, Held, Intent};
 
     let python = std::env::var("FV_TEST_PYTHON").expect("set FV_TEST_PYTHON");
     let port = crate::pick_free_port().expect("a free port");
@@ -248,29 +323,91 @@ fn a_real_sidecar_is_served_and_stopped_gracefully() {
     let child = crate::start_server(command, port, &token).expect("the server starts");
     let picked = absolute("picked µ.fvp");
     let answer = picked.clone();
-    let sidecar = Sidecar::attach_with(child, move |request| {
-        assert_eq!(
-            (request.kind, request.title.as_str()),
-            (Kind::Open, "Open Project")
-        );
-        Ok(Some(vec![answer.clone()]))
-    });
+    let (noticed, on_noticed) = channel();
+    let sidecar = Sidecar::attach_with(
+        child,
+        move |request| {
+            assert_eq!(
+                (request.kind, request.title.as_str()),
+                (Kind::Open, "Open Project")
+            );
+            Ok(Some(vec![answer.clone()]))
+        },
+        move |notice| {
+            let _ = noticed.send(notice);
+        },
+    );
     assert!(crate::wait_for_health(Duration::from_secs(120), port));
 
-    let body = r#"{"kind":"open-project"}"#;
-    let request = format!(
-        "POST /api/desktop/dialog HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\
-         Origin: http://127.0.0.1:{port}\r\nX-FermiViewer-Token: {token}\r\n\
-         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
-        body.len()
+    let response = post(
+        port,
+        &token,
+        "/api/desktop/dialog",
+        r#"{"kind":"open-project"}"#,
     );
-    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connect");
-    stream.write_all(request.as_bytes()).expect("send");
-    let mut response = String::new();
-    stream.read_to_string(&mut response).expect("read");
     assert!(response.starts_with("HTTP/1.1 200"), "{response}");
     let json: Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
     assert_eq!(json["paths"][0], picked.to_str().unwrap());
+
+    // The close guard. `page` posts one of the page's messages and feeds the
+    // notice that comes out of the pipe to the guard, as close_flow.rs does.
+    let mut guard = Held::default();
+    let page = |guard: &mut Held, name: &str, body: &str| -> Action {
+        let response = post(port, &token, &format!("/api/desktop/window/{name}"), body);
+        assert!(response.starts_with("HTTP/1.1 200"), "{response}");
+        assert!(response.ends_with(r#"{"ok":true}"#), "{response}");
+        let notice = on_noticed
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the notice crossed the pipe");
+        guard.feed(match notice {
+            Notice::Guard { armed } => Event::Guard { armed },
+            Notice::Ack => Event::Ack,
+            Notice::Decision { close, seq } => Event::Decision { close, seq },
+            Notice::Gone => Event::PageGone,
+        })
+    };
+    let now = Instant::now();
+    // Unarmed (the preference is off): a close goes ahead, as before.
+    assert_eq!(
+        Held::default().request(Intent::Exit, now),
+        Action::Proceed(Intent::Exit)
+    );
+    // Armed: the close is held and the page is asked, with a number.
+    assert_eq!(
+        page(&mut guard, "close_guard", r#"{"armed":true}"#),
+        Action::Nothing
+    );
+    assert_eq!(guard.request(Intent::Exit, now), Action::Ask(1));
+    assert_eq!(guard.sent(1, true), Action::Nothing);
+    assert_eq!(page(&mut guard, "close_ack", "{}"), Action::Nothing);
+    // Cancel: the window stays, and the guard is armed again.
+    assert_eq!(
+        page(&mut guard, "close_decision", r#"{"close":false,"seq":1}"#),
+        Action::Nothing
+    );
+    // Closed again; and once more, but that request does not reach the page.
+    assert_eq!(guard.request(Intent::Exit, now), Action::Ask(2));
+    assert_eq!(guard.sent(2, true), Action::Nothing);
+    assert_eq!(page(&mut guard, "close_ack", "{}"), Action::Nothing);
+    assert_eq!(guard.request(Intent::Exit, now), Action::Ask(3));
+    assert_eq!(guard.sent(3, false), Action::Nothing);
+    // An answer to the first request, or to the one the page never got, or
+    // one without a number (refused by the route itself), closes nothing.
+    for stale in [r#"{"close":true,"seq":1}"#, r#"{"close":true,"seq":3}"#] {
+        assert_eq!(page(&mut guard, "close_decision", stale), Action::Nothing);
+    }
+    let refused = post(
+        port,
+        &token,
+        "/api/desktop/window/close_decision",
+        r#"{"close":true}"#,
+    );
+    assert!(refused.starts_with("HTTP/1.1 422"), "{refused}");
+    // The answer to the request the page does have: "Don't save".
+    assert_eq!(
+        page(&mut guard, "close_decision", r#"{"close":true,"seq":2}"#),
+        Action::Proceed(Intent::Exit)
+    );
 
     let started = Instant::now();
     sidecar.stop(SHUTDOWN_GRACE);

@@ -23,12 +23,20 @@
 // is asked over them to shut down on every way out: the window's close, the
 // application menu's Quit and the updater (server_proc.rs, updater.rs; never
 // on the UI thread while the window is shown). The page gets no Tauri IPC.
+//
+// Close guard (close_guard.rs, close_flow.rs): while the page has armed it
+// (the opt-in preference "Ask before closing with unsaved work"), a close is
+// held and the page is asked what to do. Unarmed, which is the default, a
+// close goes straight to stopping the server.
 
 #![cfg_attr(
     all(not(debug_assertions), target_os = "windows"),
     windows_subsystem = "windows"
 )]
 
+mod close_flow;
+mod close_guard;
+mod mac_menu;
 mod server_proc;
 mod shell_channel;
 mod shutdown;
@@ -43,8 +51,10 @@ use std::time::{Duration, Instant};
 
 use tauri::Manager;
 
-use server_proc::{kill_server, quit, sidecar_alive, ServerProc};
-use shell_channel::Sidecar;
+use close_flow::CloseGuard;
+use close_guard::{Event, Intent};
+use server_proc::{kill_server, sidecar_alive, ServerProc};
+use shell_channel::{Sidecar, MAIN_LABEL};
 use shutdown::Shutdown;
 
 const DEFAULT_PORT: u16 = 8000;
@@ -241,7 +251,22 @@ fn main() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .on_page_load(|webview, payload| {
+            // A page being replaced (the splash, a reload) takes its close
+            // guard with it: the next page arms again if it wants to be asked.
+            if webview.label() == MAIN_LABEL
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                close_flow::handle(webview.app_handle(), Event::PageGone);
+            }
+        })
         .setup(|app| {
+            // Before the sidecar: its pipe reports to the guard.
+            app.manage(CloseGuard::default());
+            if cfg!(target_os = "macos") {
+                mac_menu::guard_quit(app.handle())?;
+            }
+
             let repo = repo_root();
             // Whatever holds a busy default port (a foreign app, or another
             // FermiViewer whose API token we cannot know) is left alone: fall
@@ -253,8 +278,12 @@ fn main() {
                 pick_free_port().unwrap_or(DEFAULT_PORT)
             };
             let child = spawn_server(&repo, port, &token)?;
-            // Takes the child's pipes: dialogs are answered from here on.
-            let sidecar = Sidecar::attach(app.handle().clone(), child);
+            // Takes the child's pipes: dialogs are answered from here on, and
+            // the page's close-guard notices reach the guard.
+            let guard_app = app.handle().clone();
+            let sidecar = Sidecar::attach(app.handle().clone(), child, move |notice| {
+                close_flow::on_notice(&guard_app, notice)
+            });
             app.manage(ServerProc(Shutdown::new(sidecar)));
 
             // The window is already showing the bundled splash. Wait for
@@ -300,12 +329,19 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() != MAIN_LABEL {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                // Held: the window is hidden and the app exits once the
-                // server has stopped, off this (the UI) thread. Destroying
-                // the window here would end the app before that.
+                // Held either way. Approved (at once when the page has not
+                // armed the guard): the window is hidden and the app exits
+                // once the server has stopped, off this (the UI) thread;
+                // destroying the window here would end the app before that.
+                // Not approved: the page, or the user, decides (close_flow.rs).
                 api.prevent_close();
-                quit(window.app_handle());
+                if close_flow::request(window.app_handle(), Intent::Exit) {
+                    close_flow::shut_down(window.app_handle());
+                }
             }
         })
         .build(tauri::generate_context!())

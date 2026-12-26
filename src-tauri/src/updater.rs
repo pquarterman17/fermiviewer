@@ -1,14 +1,19 @@
 // The in-app auto-update (Windows only).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
+use crate::close_flow;
 use crate::server_proc::kill_server;
 
 /// Background auto-update (Rust-driven): check GitHub Releases for a newer
-/// SIGNED build; if one exists, ask the user, then download + install +
-/// restart. Any failure (offline, no update, bad/absent manifest) is silent
-/// — it must never block or disrupt a normal launch.
+/// SIGNED build; if one exists, ask the user, download it, let the close
+/// guard ask about unsaved work if the page armed it (close_flow.rs), then
+/// install + restart. Any failure before that (offline, no update, bad/absent
+/// manifest) is silent — it must never block or disrupt a normal launch.
 ///
 /// WINDOWS ONLY: macOS/Linux builds are unsigned (a self-replaced .app would
 /// trip Gatekeeper) and .deb isn't an updater target, so those platforms use
@@ -20,9 +25,12 @@ pub async fn check_for_update(app: tauri::AppHandle) {
     // hook has to force-kill it). The hook replaces the plugin's own, hence
     // cleanup_before_exit here.
     let exiting = app.clone();
+    let hook_ran = Arc::new(AtomicBool::new(false));
+    let hook_flag = hook_ran.clone();
     let Ok(updater) = app
         .updater_builder()
         .on_before_exit(move || {
+            hook_flag.store(true, Ordering::SeqCst);
             kill_server(&exiting);
             exiting.cleanup_before_exit();
         })
@@ -54,9 +62,25 @@ pub async fn check_for_update(app: tauri::AppHandle) {
         return;
     }
 
-    // download_and_install runs the NSIS updater bundle and verifies it
-    // against the pubkey baked into tauri.conf.json; restart on success.
-    if update.download_and_install(|_, _| {}, || {}).await.is_ok() {
-        app.restart();
-    }
+    // Download (and verify against the pubkey baked into tauri.conf.json)
+    // while the app stays usable; the close guard is asked only then, right
+    // before install, which exits the process itself. With the guard unarmed
+    // (the default) the install starts at once. If the user answers Cancel,
+    // nothing is installed and the next launch offers the update again.
+    let Ok(bytes) = update.download(|_, _| {}, || {}).await else {
+        return;
+    };
+    let restart = app.clone();
+    close_flow::request_install(&app, move || {
+        let installed = update.install(&bytes).is_ok();
+        // Reached only if the installer did not take over. As before, a
+        // failed install leaves the app running; a successful one that did
+        // not exit by itself restarts (the server is stopped first).
+        if installed {
+            if !hook_ran.load(Ordering::SeqCst) {
+                kill_server(&restart);
+            }
+            restart.restart();
+        }
+    });
 }

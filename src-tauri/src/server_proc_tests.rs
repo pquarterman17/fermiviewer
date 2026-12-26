@@ -6,6 +6,8 @@
 use super::*;
 
 use std::path::{Path, PathBuf};
+
+use crate::shell_channel::Notice;
 use std::process::Command;
 use std::sync::mpsc::channel;
 use std::time::Instant;
@@ -14,9 +16,17 @@ const LONG: Duration = Duration::from_secs(20);
 const TOKEN: &str = "stand-in-token";
 const REQUEST: &str = r#"{"id":1,"op":"dialog","kind":"folder","title":"Choose Folder","directory":"","multiple":false,"filename":"","filters":[]}"#;
 
-/// Asks for one dialog on its stdout, then records every line it is sent,
-/// and last its token and arguments once its stdin has closed.
-const POLITE: &str = r#"printf '%s\n' "$FV_TEST_REQUEST"
+/// The page's close-guard notices as the server forwards them, with a line of
+/// junk between.
+const NOTICES: &str = r#"{"op": "close_guard", "armed": true}
+not a notice
+{"op": "close_ack"}
+{"op": "close_decision", "close": false, "seq": 1}"#;
+
+/// Forwards the notices and asks for one dialog on its stdout, then records
+/// every line it is sent, and last its token and arguments once its stdin has
+/// closed.
+const POLITE: &str = r#"printf '%s\n' "$FV_TEST_NOTICES" "$FV_TEST_REQUEST"
 while IFS= read -r line; do printf '%s\n' "$line" >> "$FV_TEST_LOG"; done
 printf 'end token=%s args=%s\n' "$FV_API_TOKEN" "$*" >> "$FV_TEST_LOG""#;
 
@@ -33,6 +43,7 @@ fn stand_in(script: &str, log: &Path) -> Command {
     let mut command = Command::new("sh");
     command
         .args(["-c", script, "sh"])
+        .env("FV_TEST_NOTICES", NOTICES)
         .env("FV_TEST_REQUEST", REQUEST)
         .env("FV_TEST_LOG", log);
     command
@@ -51,10 +62,29 @@ fn the_server_is_started_on_pipes_served_and_asked_to_stop() {
     let log = scratch("polite");
     let child = crate::start_server(stand_in(POLITE, &log), 49321, TOKEN).expect("sh starts");
     let (shown, on_shown) = channel();
-    let sidecar = Sidecar::attach_with(child, move |request| {
-        let _ = shown.send(request.kind);
-        Ok(Some(vec![PathBuf::from("/picked/folder")]))
-    });
+    let (noticed, on_noticed) = channel();
+    let sidecar = Sidecar::attach_with(
+        child,
+        move |request| {
+            let _ = shown.send(request.kind);
+            Ok(Some(vec![PathBuf::from("/picked/folder")]))
+        },
+        move |notice| {
+            let _ = noticed.send(notice);
+        },
+    );
+    // The notices crossed the child's stdout pipe, in order, ahead of the
+    // dialog they were written before; the junk between them is dropped.
+    for want in [
+        Notice::Guard { armed: true },
+        Notice::Ack,
+        Notice::Decision {
+            close: false,
+            seq: Some(1),
+        },
+    ] {
+        assert_eq!(on_noticed.recv_timeout(LONG), Ok(want));
+    }
     // The request crossed the child's stdout pipe and reached the dialog.
     assert_eq!(
         on_shown.recv_timeout(LONG),
@@ -77,6 +107,8 @@ fn the_server_is_started_on_pipes_served_and_asked_to_stop() {
     assert!(started.elapsed() < LONG, "{:?}", started.elapsed());
     assert_eq!(on_before.try_recv(), Ok(()));
     assert!(!server.is_running());
+    // The pipe ended with the server: the guard is told there is no page.
+    assert_eq!(on_noticed.recv_timeout(LONG), Ok(Notice::Gone));
     assert_eq!(
         lines(&log),
         [
@@ -96,7 +128,7 @@ fn closing_returns_at_once_and_the_exit_comes_after_the_server_is_gone() {
     let log = scratch("deaf");
     let child = crate::start_server(stand_in(DEAF, &log), 49322, TOKEN).expect("sh starts");
     let pid = child.id();
-    let server = Shutdown::new(Sidecar::attach_with(child, |_| Ok(None)));
+    let server = Shutdown::new(Sidecar::attach_with(child, |_| Ok(None), |_| {}));
     let grace = Duration::from_millis(400);
     let (done, on_done) = channel();
     let started = Instant::now();
