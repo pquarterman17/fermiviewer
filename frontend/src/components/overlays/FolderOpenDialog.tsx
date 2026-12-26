@@ -3,11 +3,16 @@
 // (`fermiviewer <dir>` / the launch cwd) we offer its supported images
 // here, pre-selected and one click from open. A "Browse…" escape hatch
 // falls back to the native picker for anywhere else on disk.
+//
+// Inside a desktop shell (lib/nativeShell.ts) the folder list can be filled
+// from a native folder dialog instead of typed, and "Browse elsewhere…" opens
+// the chosen files by path. In a browser tab nothing changes.
 
 import { useEffect, useRef, useState } from "react";
 
 import { supportedExtensions } from "../../lib/api";
 import { importFolders } from "../../lib/folderImport";
+import { nativeDialog, nativeShell, pickNativeFiles } from "../../lib/nativeShell";
 import { useViewer } from "../../store/viewer";
 import ModalDialog from "./ModalDialog";
 
@@ -80,6 +85,31 @@ export default function FolderOpenDialog() {
     e.target.value = "";
   };
 
+  // decided per render: the marker cookie does not change while the page lives
+  const shell = nativeShell();
+
+  // append the picked folder to the list (still editable, still one per line)
+  const chooseFolder = () => {
+    nativeDialog("pick-folder", ctx?.dir ? { directory: ctx.dir } : {})
+      .then((picked) => {
+        if (!picked) return; // cancelled: nothing changes
+        setFolderPaths((prev) => {
+          const lines = prev.split("\n").map((p) => p.trim()).filter(Boolean);
+          return lines.includes(picked[0]) ? prev : [...lines, picked[0]].join("\n");
+        });
+      })
+      .catch((e: Error) => setStatus(e.message));
+  };
+
+  const browseElsewhere = () => {
+    if (!shell) {
+      fileRef.current?.click();
+      return;
+    }
+    setOpen(false);
+    pickNativeFiles(openPaths, (e) => setStatus(e.message));
+  };
+
   const importSelectedFolders = () => {
     if (folderPathList.length === 0) return;
     setOpen(false);
@@ -143,6 +173,15 @@ export default function FolderOpenDialog() {
             skipped and counted; imports cap at 500 files.
           </p>
           <div className="fvd-btn-row">
+            {shell && (
+              <button
+                className="fvd-btn"
+                onClick={chooseFolder}
+                title="Pick a folder with the system dialog and add it to the list"
+              >
+                Choose folder…
+              </button>
+            )}
             <button
               className="fvd-btn primary"
               disabled={folderPathList.length === 0}
@@ -166,7 +205,7 @@ export default function FolderOpenDialog() {
         <div className="fvd-btn-row">
           <button
             className="fvd-btn"
-            onClick={() => fileRef.current?.click()}
+            onClick={browseElsewhere}
             title="Open the system file picker"
           >
             Browse elsewhere…

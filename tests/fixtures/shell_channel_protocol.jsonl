@@ -1,0 +1,27 @@
+{"case": "limit", "max_line_bytes": 8388608}
+{"case": "request", "name": "open several", "line": "{\"kind\": \"open\", \"title\": \"Open Images\", \"directory\": \"\", \"multiple\": true, \"filename\": \"\", \"filters\": [{\"name\": \"Supported images\", \"extensions\": [\"dm4\", \"tif\"]}, {\"name\": \"All files\", \"extensions\": [\"*\"]}], \"id\": 1, \"op\": \"dialog\"}", "want": {"kind": "open", "title": "Open Images", "directory": "", "multiple": true, "filename": "", "filters": [{"name": "Supported images", "extensions": ["dm4", "tif"]}, {"name": "All files", "extensions": ["*"]}]}, "call": {"kind": "open", "title": "Open Images", "multiple": true, "filters": [{"name": "Supported images", "extensions": ["dm4", "tif"]}, {"name": "All files", "extensions": ["*"]}]}}
+{"case": "request", "name": "save with a suggested name", "line": "{\"kind\": \"save\", \"title\": \"Save Project\", \"directory\": \"/data/µ é\", \"multiple\": false, \"filename\": \"study.fvp\", \"filters\": [{\"name\": \"FermiViewer project\", \"extensions\": [\"fvp\"]}], \"id\": 1, \"op\": \"dialog\"}", "want": {"kind": "save", "title": "Save Project", "directory": "/data/µ é", "multiple": false, "filename": "study.fvp", "filters": [{"name": "FermiViewer project", "extensions": ["fvp"]}]}, "call": {"kind": "save", "title": "Save Project", "directory": "/data/µ é", "filename": "study.fvp", "filters": [{"name": "FermiViewer project", "extensions": ["fvp"]}]}}
+{"case": "request", "name": "folder", "line": "{\"kind\": \"folder\", \"title\": \"Choose Folder\", \"directory\": \"\", \"multiple\": false, \"filename\": \"\", \"filters\": [], \"id\": 1, \"op\": \"dialog\"}", "want": {"kind": "folder", "title": "Choose Folder", "directory": "", "multiple": false, "filename": "", "filters": []}, "call": {"kind": "folder", "title": "Choose Folder"}}
+{"case": "reply", "platform": "posix", "name": "chosen", "multiple": true, "paths": ["/abs/path", "/data/µ é.csv"], "line": "{\"id\":7,\"paths\":[\"/abs/path\",\"/data/µ é.csv\"]}"}
+{"case": "reply", "platform": "windows", "name": "chosen", "multiple": true, "paths": ["C:\\abs\\path", "\\\\server\\share\\µ é.csv"], "line": "{\"id\":7,\"paths\":[\"C:\\\\abs\\\\path\",\"\\\\\\\\server\\\\share\\\\µ é.csv\"]}"}
+{"case": "reply", "name": "cancelled", "paths": null, "line": "{\"id\":7,\"paths\":null}"}
+{"case": "reply", "name": "failed", "error": "the file dialog failed", "line": "{\"id\":7,\"error\":\"the file dialog failed\"}"}
+{"case": "notice", "name": "arm", "method": "close_guard", "args": [true], "line": "{\"op\": \"close_guard\", \"armed\": true}", "want": {"op": "close_guard", "armed": true}}
+{"case": "notice", "name": "disarm", "method": "close_guard", "args": [false], "line": "{\"op\": \"close_guard\", \"armed\": false}", "want": {"op": "close_guard", "armed": false}}
+{"case": "notice", "name": "acknowledge", "method": "close_ack", "args": [], "line": "{\"op\": \"close_ack\"}", "want": {"op": "close_ack"}}
+{"case": "notice", "name": "close", "method": "close_decision", "args": [true, 2], "line": "{\"op\": \"close_decision\", \"close\": true, \"seq\": 2}", "want": {"op": "close_decision", "close": true, "seq": 2}}
+{"case": "notice", "name": "keep open", "method": "close_decision", "args": [false, 1], "line": "{\"op\": \"close_decision\", \"close\": false, \"seq\": 1}", "want": {"op": "close_decision", "close": false, "seq": 1}}
+{"case": "shutdown", "line": "{\"op\":\"shutdown\"}"}
+{"case": "shell_ignores", "line": ""}
+{"case": "shell_ignores", "line": "noise from a child"}
+{"case": "shell_ignores", "line": "[1, 2]"}
+{"case": "shell_ignores", "line": "{\"id\": 7}"}
+{"case": "shell_ignores", "line": "{\"id\": 7, \"op\": \"reboot\"}"}
+{"case": "shell_ignores", "line": "{\"op\": \"dialog\", \"id\": \"7\"}"}
+{"case": "shell_ignores", "line": "{\"op\": \"close_guard\"}"}
+{"case": "shell_ignores", "line": "{\"op\": \"close_guard\", \"armed\": \"yes\"}"}
+{"case": "shell_ignores", "line": "{\"op\": \"close_decision\", \"close\": \"yes\"}"}
+{"case": "shell_ignores", "line": "{\"op\": \"close_decision\", \"close\": true, \"seq\": \"2\"}"}
+{"case": "shell_ignores", "line": "{\"op\": \"close_decision\", \"close\": true, \"seq\": -1}"}
+{"case": "shell_ignores", "line": "{\"op\": \"close_decision\", \"close\": true, \"seq\": 1.5}"}
+{"case": "shell_ignores", "line": "{\"op\": \"close_decision\", \"seq\": 2}"}

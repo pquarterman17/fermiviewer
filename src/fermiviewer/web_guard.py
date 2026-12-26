@@ -18,6 +18,8 @@ Order per request:
    token sets the cookie and redirects to strip it; a request with neither a
    valid token nor the cookie gets a short 401 page instead of an app that
    cannot reach its API. Static assets are served to anyone (no secrets).
+   An index response also sets or clears the readable ``fv_shell_<port>``
+   marker of attached native file dialogs (:func:`_mark_shell`).
 4. Every non-API response carries the Content-Security-Policy.
 """
 
@@ -39,6 +41,8 @@ from fermiviewer.auth import (
     TOKEN_QUERY,
     cookie_name,
     set_cookie_value,
+    set_shell_cookie_value,
+    shell_cookie_name,
     strip_token_query,
     tokens_equal,
 )
@@ -148,6 +152,22 @@ def _cookie_name(conn: HTTPConnection) -> str:
     return cookie_name(host_port(conn.headers.get("host"), conn.url.scheme))
 
 
+def _mark_shell(request: Request, response: Response) -> None:
+    """Tell the page whether native file dialogs are attached: set this port's
+    readable ``fv_shell_<port>`` marker from the server's own state (never from
+    the request), or clear one that outlived its shell (a kept ``FV_API_TOKEN``
+    keeps the token cookie valid across launches)."""
+    name = shell_cookie_name(host_port(request.headers.get("host"), request.url.scheme))
+    dialogs = getattr(request.app.state, "desktop_dialogs", None)
+    if dialogs is not None:
+        cookie = set_shell_cookie_value(name, str(dialogs.shell))
+    elif name in request.cookies:
+        cookie = set_shell_cookie_value(name, None)
+    else:
+        return
+    response.headers.append("Set-Cookie", cookie)
+
+
 def authorized(conn: HTTPConnection) -> bool:
     """The token arrived in the ``X-FermiViewer-Token`` header or this port's
     cookie (constant-time compares)."""
@@ -214,7 +234,9 @@ def _bootstrap(request: Request, target: str) -> Response:
         "<!doctype html><html lang=en><meta charset=utf-8><title>FermiViewer</title>"
         f'<meta http-equiv="refresh" content="0; url={location}"></html>'
     )
-    return HTMLResponse(page, headers={"Set-Cookie": cookie, **_NO_STORE})
+    response = HTMLResponse(page, headers={"Set-Cookie": cookie, **_NO_STORE})
+    _mark_shell(request, response)
+    return response
 
 
 def _locked(*, stale: bool = False) -> HTMLResponse:
@@ -238,7 +260,9 @@ async def _index(request: Request, call_next: CallNext) -> Response:
     navigation = request.headers.get("sec-fetch-dest", "document") == "document"
     if navigation and (page_requested := getattr(request.app.state, "page_requested", None)):
         page_requested()  # a reload keeps the server until the new page connects
-    return await call_next(request)
+    response = await call_next(request)
+    _mark_shell(request, response)  # a reload keeps (or drops) the marker
+    return response
 
 
 async def _api(request: Request, call_next: CallNext) -> Response:

@@ -65,6 +65,57 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   nothing until the user clicked the image. Focus now goes to the stage; it
   still returns to the control that had focus before the menu when there
   was one.
+### Added
+- **Native file dialogs in the desktop app.** In the installed app and in
+  `fv --desktop`, Save Project, Export Project Bundle, Open Project, Locate
+  Data Folder (File menu and the library's unavailable block), "Choose
+  folder…" in the Open-from-folder dialog and "Browse…" for the watch folder
+  now show the system file dialog instead of asking you to type a path.
+  File ▸ Open… and "Browse elsewhere…" open the chosen files by path there,
+  in place, instead of uploading them. A cancelled dialog does nothing. In a
+  browser tab nothing changes. Set `FV_NATIVE_BRIDGE=0` to turn it off. The
+  page still has no access to the shell: it asks the local server, which asks
+  the shell over a private pipe (`docs/api_auth.md`, section 4). Ported from
+  quantized. Not yet run in a packaged Windows build. If the page is told of
+  a shell that is not there, it falls back to the typed path.
+- **Ask before closing with unsaved work (installed app, opt-in).** A new
+  preference, Preferences ▸ Tools & Layout ▸ "Ask before closing with unsaved
+  work", off by default. Off, closing behaves exactly as before. On, closing
+  the window, quitting from the macOS menu or installing an update asks
+  Save Project… / Don't save / Cancel when images are open and the session
+  has changed since it was last saved or opened as a project (images opened
+  and never saved as a project count). Save Project… opens the system save
+  dialog and then closes; if you cancel it or the save fails, the app stays
+  open. Looking around (switching images, zoom, pan) is not a change. If the
+  page does not respond within 3 s, the app itself asks "not responding,
+  close anyway?", so a page that hangs cannot stop you closing. Does nothing in
+  a browser tab or in `fv --desktop`. The page still has no access to the
+  shell (`docs/api_auth.md`, section 5). Ported from quantized. Not yet run
+  in a packaged build.
+
+### Changed
+- Closing the desktop app now asks the local server to shut down and waits up
+  to 3 s before ending it, instead of killing it at once. The window is
+  hidden straight away and the wait happens off the UI thread, so nothing
+  stays on screen frozen meanwhile. The server also exits as soon as the
+  shell's pipe closes, so a crashed shell no longer leaves it running for up
+  to two seconds. The shell's side of this is tested against a real child
+  process on Linux and macOS only; on Windows its rules and the server's side
+  are tested, the two together not yet.
+- Installing an update from the "Update available" prompt (Windows) now
+  asks the local server to shut down first, like closing the window does.
+  Before, the app exited from inside the updater and the server was left to
+  notice, while the installer was already starting. If the installer then
+  fails to start, the app restarts (before, it stayed open; it would now be
+  left hidden with no server) and offers the update again. Checked by
+  compiling for Windows only; not yet run in a packaged build.
+- Under the desktop shell the local server's access log goes to stderr (its
+  stdout is the shell's private pipe), so `cargo tauri dev` still shows the
+  requests.
+- CI now checks the desktop shell's Rust code on every pull request
+  (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, on Ubuntu
+  and Windows; macOS is added nightly). Before, it was compiled only when a
+  release was cut. No change to the app.
 
 ## [0.12.2] - 2026-12-06
 

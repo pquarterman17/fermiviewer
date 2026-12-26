@@ -1,10 +1,11 @@
-# Local API token, CSP and body limits
+# Local API token, CSP, body limits and native file dialogs
 
 The FermiViewer server listens on loopback only. Loopback alone does not keep
 other callers out: any local process, or any other user on a shared machine,
 could call `/api/*` (for example `/api/session/open` on a file in the server
 user's home). Host and Origin checks stop browsers only. Three protections
-close the gap. They live in `src/fermiviewer/auth.py`, `web_guard.py` and
+close the gap (sections 1 to 3). Section 4 describes the one route that asks
+the desktop shell for something: a native file dialog. They live in `src/fermiviewer/auth.py`, `web_guard.py` and
 `body_limit.py` (ported from the sibling quantized app).
 
 ## 1. API token
@@ -219,3 +220,264 @@ read; a chunked body is counted and refused once it passes the cap. Both
 return `413 {"detail": "request body too large (limit N bytes)"}` with
 `Connection: close`. Unauthenticated requests are refused first, by the token
 check, so their size never matters.
+
+## 4. Native file dialogs (desktop shells)
+
+In a browser tab the page cannot learn a filesystem path from a file picker,
+so Save Project, Export Project Bundle, Open Project, Locate Data Folder,
+folder import and the watch folder ask for a typed path. Inside a desktop
+shell the same commands show the operating system's own file dialog. The
+design is ported from the sibling quantized app's native bridge, cut down to
+what FermiViewer needs.
+
+```
+page --POST /api/desktop/dialog {kind} (token cookie + own Origin)--> sidecar
+                                                                        | stdout pipe
+                                      {"id":7,"op":"dialog","kind":...} v
+                                                Tauri shell (Rust): native dialog,
+                                                a person picks or cancels
+                                                                        | stdin pipe
+page <-- {"paths": [...]} or {"paths": null} <-- {"id":7,"paths":...} <-+
+```
+
+**The page gets no Tauri IPC.** `src-tauri/tauri.conf.json` has no
+capabilities, no `remote` URLs and no `withGlobalTauri`
+(`tests/test_tauri_no_remote_ipc.py` fails if that changes). The page only
+talks to its own server; the server talks to the shell over the sidecar's
+anonymous stdin/stdout pipes, which no other process holds.
+
+### The shell channel
+
+The shell starts the sidecar with the hidden flag `--shell-channel stdio`
+(`src-tauri/src/main.rs`, `server_args`). The wire protocol is one JSON object
+per line; it is written out in the docstring of
+`src/fermiviewer/shell_channel.py`, and both sides are tested against
+`tests/fixtures/shell_channel_protocol.jsonl`.
+
+- **stdout is the protocol, and nothing else.** Before the server is imported,
+  the entry points (`python -m fermiviewer`, the frozen `fv-server`) duplicate
+  fds 0 and 1 to private, non-inheritable descriptors and point 0 and 1 at the
+  null device (`shell_channel.claim_stdio`; on Windows the Win32 standard
+  handles are moved too). The startup banner, a stray `print`, a C extension
+  and any child process therefore write to nowhere. The launch URL and the
+  token are never printed in this mode. stderr is untouched, and uvicorn's
+  access log, which normally goes to stdout, is sent there too in this mode
+  (redacted as always). The installed Windows app has no console, so there
+  its stderr is the null device.
+- **The shell can stop the server.** `{"op":"shutdown"}` or end of file on the
+  pipe requests the ordinary graceful shutdown; if that has not finished in
+  5 s the process exits anyway (`shell_server.EXIT_GRACE_S`). A shell that
+  crashes closes its pipes, so this also ends an orphaned sidecar at once;
+  `--parent-pid` stays as the backstop. On every way out (the window's close
+  button, the macOS menu's Quit, and the Windows updater, which exits the
+  process from inside the plugin) the shell hides the window, sends
+  `shutdown`, waits up to 3 s, then kills the process (`shell_channel.rs`,
+  `Sidecar::stop`; `server_proc.rs`; `updater.rs`). The server leaves through
+  its ordinary lifespan exit, which stops the watch folder and the job queue
+  and deletes its copies of uploaded 4D files (`tests/test_shell_sidecar.py`
+  checks this in a real subprocess).
+- **The shell never logs a line it reads**: they carry file paths.
+
+### The route
+
+`POST /api/desktop/dialog` (`routes/desktop_dialog.py`) takes
+`{"kind": ..., "directory"?: ..., "filename"?: ...}` and answers
+`{"paths": [...]}`, or `{"paths": null}` when the person cancelled.
+
+| `kind` | Dialog | Fixed server-side |
+|---|---|---|
+| `open-project` | open one file | title, filters `.fvp`, legacy `.json`, all files |
+| `save-project` | save | title, filter `.fvp` |
+| `export-bundle` | save | title, filter `.fvp` |
+| `pick-folder` | choose a folder | title |
+| `open-files` | open several files | title, filters from the parser registry |
+
+The page may only suggest a start folder (dropped unless it exists) and, for
+the save kinds, a file name (reduced to its last component). It cannot set a
+title or a filter, and unknown fields are a 422.
+
+| Request | Answer |
+|---|---|
+| no shell attached (a browser launch, or `FV_NATIVE_BRIDGE=0`) | 404, whatever the body |
+| no API token | 401 (the general guard) |
+| `Origin` missing, another local port, the Tauri splash origin, any other site | 403 |
+| `GET` | refused (there is no GET route) |
+| a second dialog while one is open | 409 |
+| the dialog failed, or the shell went away | 502 (never a made-up path, never a cancel) |
+
+The Origin rule is stricter than the general guard, which lets a request with
+no Origin through: here the header must be present and name the server's own
+origin on the port the request arrived on (`security.is_own_origin`). That
+stops browsers: a page on any other origin cannot forge the header. It does
+not stop a local process that holds the token, which can send whatever Origin
+it likes (the test suite and `tools/bundle/smoke_shell_channel.py` do exactly
+that). Such a process could already call every path-taking route; the token
+is the boundary against local processes, here as everywhere else.
+
+A dialog has no timeout: it stays open as long as the person leaves it. It
+runs on its own thread, so the event loop and the worker pool stay free. If
+the HTTP request goes away first, the dialog is still on screen; the
+one-at-a-time lock is released only when it really closes, and the result is
+dropped.
+
+**What the route does not change.** The chosen path is handed back to the
+page, and the page passes it to the routes that already take a path
+(`/api/project/save`, `/api/project/load`, `/api/project/relocate`,
+`/api/session/open`, `/api/session/open-folder`, `/api/watch/start`). Those
+keep their own checks (`io/user_paths.py`, `FV_DATA_ROOTS`). FermiViewer has
+no consent-grant system: a page that can call the API could already name any
+path the policy allows, so the dialog is a convenience, not a permission. A
+dialog by itself reads and writes nothing.
+
+### How the page knows
+
+The index response sets a readable, non-secret cookie when dialogs are
+attached, and clears a stale one when they are not:
+
+```
+fv_shell_<port>=tauri; SameSite=Strict; Path=/
+```
+
+It is not `HttpOnly` on purpose: `frontend/src/lib/nativeShell.ts` reads it
+synchronously to choose between the native dialog and the typed path. It
+grants nothing; the route is still token- and Origin-checked. With the cookie
+present, a cancelled dialog does nothing and no typed-path prompt follows; a
+dialog that cannot be shown is reported in the status bar, again with no
+fallback prompt. The cookie is only a hint: cookies are not scoped by port,
+so a page on another local port can plant one. The route then answers 404,
+and the page forgets the marker and asks the browser-tab way (the typed
+path, or the browser's file picker for File ▸ Open…). File ▸ Open… and "Browse elsewhere…" also use the native
+dialog there and open the chosen files by path (read in place, so a light
+project can reference them) instead of uploading them.
+
+### `fv --desktop` (pywebview)
+
+The pywebview window serves the same route with its own
+`create_file_dialog` (`desktop_pywebview.py`); the cookie value is
+`pywebview`. There is no pipe in this mode.
+
+### Off switch
+
+`FV_NATIVE_BRIDGE=0` in the environment of the app (installed or
+`fv --desktop`) attaches no dialogs: the route is 404, the cookie is not set
+(a stale one is cleared), and every command asks for a typed path as in a
+browser tab. The shell channel still stops the sidecar.
+
+### Not verified on real hardware
+
+Automated tests cover the protocol, the route, the stdio claim in a real
+subprocess, the Rust parse/encode and filter code, and the Rust channel
+against the real Python server with the dialog function faked. No real Tauri
+window and no real pywebview window was driven. Open questions for a packaged
+build: dialog parenting and filters per OS, the frozen sidecar's pipes on
+Windows (also smoke-tested in `release.yml`), and how long WebView2 / WKWebView
+/ WebKitGTK let the dialog request stay open (quantized measured 330 s in
+headless Chromium; WebKit may cut it at 60 s, which would surface as a status
+message while the dialog is still on screen).
+
+---
+
+## 5. Close guard (installed app, opt-in)
+
+By default closing the installed app never asks anything, as before. With
+**Preferences ▸ Tools & Layout ▸ "Ask before closing with unsaved work"**
+turned on (off by default), closing the window, quitting from the macOS menu
+or installing an update first asks **Save Project… / Don't save / Cancel**
+when the session holds unsaved work. The design is ported from quantized
+("page decides, shell enforces", with numbered close requests).
+
+```
+page --POST /api/desktop/window/close_guard {armed}--> sidecar --pipe--> shell: armed
+                     user presses close; the shell holds it and numbers the request
+page <-- DOM event fv:close-requested {detail: {seq: 3}} <-- shell (evaluated script)
+page --POST .../close_ack--------------------------------> shell: the page is alive
+page asks the user, saves if asked to
+page --POST .../close_decision {close, seq: 3}-----------> shell: closes, or stays
+```
+
+- **Still no Tauri IPC for the page.** The shell reaches the page by
+  evaluating one script that dispatches a DOM event. The script is constant
+  but for the request's number, an integer the shell formats itself
+  (`close_flow.rs`, `ask_script`). The page answers over three routes, which
+  forward one line each over the sidecar's private pipe.
+- **The routes** (`routes/desktop_window.py`) are gated exactly like
+  `/api/desktop/dialog`: 404 with no shell, 401 with no token, 403 unless
+  `Origin` is the server's own. A decision must carry `seq`, a strict integer
+  of at least 1; anything else is 422 and the shell is told nothing.
+- **Nothing here can close the window by itself.** The shell honours a
+  decision only while it is holding a close the user asked for, and only if
+  the decision names the newest request it sent. An answer to an older
+  request (the user pressed close again meanwhile), to a number never sent,
+  or with no number, is ignored. Unarmed or unasked, every message from the
+  page is ignored.
+- **A page that hangs cannot trap the user.** If it does not acknowledge a
+  request within 3 s, the shell asks natively: "FermiViewer is not responding. Close
+  anyway?" (Close anyway / Keep open). Closing again does not postpone that
+  question, and "Close anyway" closes whatever became of the request while
+  the question was up (the server's pipe ended, or the page woke up and
+  cancelled); an update that was waiting on it is then not installed and is
+  offered again at the next launch. A page that froze after acknowledging
+  must acknowledge the next request again. A request that could not be delivered gives its number back,
+  so the question the page does have can still be answered. A page that is
+  replaced (reload, navigation) and a server whose pipe ends both disarm the
+  guard. This is about a frozen page, not a hostile one: a script in the
+  page (or a token holder) that acknowledges or answers "stay" every time
+  keeps the window open with no native question, until the process is ended.
+  The rules are a pure state machine, `src-tauri/src/close_guard.rs`;
+  `tests/fixtures/close_guard_sequences.jsonl` runs whole sequences through
+  it and through the model shell the page's tests use.
+- **A second close while Cancel is on its way back is answered.** The page
+  remembers a request that arrives while its decision is being delivered and
+  asks again once that delivery has ended (`frontend/src/lib/closeGuard.ts`,
+  `closeGuard.sequence.test.tsx`).
+
+### What counts as unsaved work
+
+FermiViewer keeps the session on the local server and does not autosave
+projects, so there was no "dirty" flag to reuse. The page keeps a minimal one
+(`frontend/src/lib/unsavedWork.ts`):
+
+> There is unsaved work when at least one image is in the session (open, or
+> an unavailable placeholder of a project) **and** the work has changed since
+> the last successful Save Project, Export Project Bundle, Open Project, or
+> named-workspace save or load in this page.
+
+So images that were opened and never saved as a project count, also when
+nothing was measured. "The work" is: which images are in the session, their
+names, shapes and calibration, the measurements, saved ROIs, image groups,
+named regions, the ids of recorded results, and an image's display settings
+once the user has changed them. Looking around is not work: the active image,
+pan and zoom, the compare grid, selection, and the display the app seeds when
+an image is first shown do not count.
+
+Limits, stated plainly: the page cannot see changes that only the server
+holds (pixels edited in place under the same image id). A page reload forgets
+the baseline, so a reloaded page with images open asks. The rule errs toward
+asking.
+
+"Save Project…" in the question opens the native save dialog (section 4),
+started beside the open project when there is one, and then runs the ordinary
+Save Project. If the dialog is cancelled or the save fails, the window stays
+open and the status bar says why.
+
+### Where it does not apply
+
+- A browser tab, and `fv --desktop`: there is no shell that can hold a close
+  back. The routes answer 404, or `{"ok": false, "supported": false}` under
+  pywebview, and the page stays silent. The preference does nothing there.
+- `FV_NATIVE_BRIDGE=0`: the routes are 404 and the guard is never armed.
+- An update install that fails after the close was approved: the app starts
+  over (the window is already hidden and the server stopped by then, and the
+  guard has let go), and the next launch offers the update again.
+
+### Not verified on real hardware
+
+Tested: the Rust state machine (every transition, the numbered and lost-request
+cases, the sequence fixture), the routes, the notices through a real sidecar
+subprocess, a whole close sequence through the real server and the real guard
+with the test as the page (`cargo test -- --ignored real_sidecar`), and the
+page against the model shell. The Windows-only code (the updater) is checked
+by compiling for `x86_64-pc-windows-gnu`. **Not tested:** a real window.
+`close_flow.rs` (showing the window, evaluating the script, the native
+question) is compiled, not run; so are the macOS Quit menu item and the
+updater's install step.

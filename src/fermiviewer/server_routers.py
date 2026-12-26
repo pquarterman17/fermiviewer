@@ -27,6 +27,8 @@ def include_all_routers(app: FastAPI) -> None:
     from fermiviewer.routes.calibration import router as calibration_router
     from fermiviewer.routes.composite import router as composite_router
     from fermiviewer.routes.defect_ops import router as defect_ops_router
+    from fermiviewer.routes.desktop_dialog import router as desktop_dialog_router
+    from fermiviewer.routes.desktop_window import router as desktop_window_router
     from fermiviewer.routes.dev import router as dev_router
     from fermiviewer.routes.diffraction_setup import router as diffraction_setup_router
     from fermiviewer.routes.distributions import router as distributions_router
@@ -91,5 +93,7 @@ def include_all_routers(app: FastAPI) -> None:
         fourd_router, fourd_com_router, folders_router, regions_router, montage_compare_router,
         project_io_router, region_sets_api_router, distributions_router,
         shape_id_router, results_router, afm_router, afm_analysis_router, afm_force_router,
+        desktop_dialog_router,
+        desktop_window_router,
     ):
         app.include_router(_router)

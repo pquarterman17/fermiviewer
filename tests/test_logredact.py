@@ -69,3 +69,10 @@ def test_websocket_lines_are_redacted() -> None:
     )
     assert TOKEN not in buf.getvalue()
     assert "token=<redacted>" in buf.getvalue()
+
+
+def test_the_access_log_can_be_sent_to_stderr_and_stays_redacted() -> None:
+    assert uvicorn_log_config()["handlers"]["access"]["stream"] == "ext://sys.stdout"
+    config = uvicorn_log_config(access_to_stderr=True)
+    assert config["handlers"]["access"]["stream"] == "ext://sys.stderr"
+    assert config["handlers"]["access"]["filters"] == ["fv_redact_token"]
