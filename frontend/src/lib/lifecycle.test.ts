@@ -10,6 +10,7 @@ class FakeSocket {
   constructor(public url: string) {
     FakeSocket.instances.push(this);
   }
+  send() {} // the page's hello (lib/tabs.ts; tested in tabs.test.ts)
   close() {
     this.onclose?.();
   }

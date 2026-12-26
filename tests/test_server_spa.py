@@ -23,7 +23,7 @@ def test_lifecycle_ws_safe_without_arming() -> None:
     import fermiviewer.server as srv
 
     client = TestClient(create_app())
-    assert srv._auto_shutdown is False
+    assert srv.presence.armed is False
     with client.websocket_connect("/api/ws"):
         pass  # presence registered then dropped
     # still serving after the socket closed

@@ -13,6 +13,21 @@ commit list.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **A sleeping tab no longer shuts the server down.** In browser mode the
+  server used to exit 4 s after its last tab's connection dropped, so a tab
+  the browser froze or discarded (Chrome Memory Saver), a suspended laptop or
+  a lost network left a dead page and lost the open images. The page now
+  tells the server when it is really closing: closing the last tab still
+  stops the server after the same 4 s, while a connection lost without that
+  message keeps it for 24 hours of awake time (`FV_AUTO_SHUTDOWN_IDLE_HOURS`
+  changes that), and the returning tab reconnects at once and finds its
+  images. Known limits: a tab that crashed, or was closed after the browser
+  discarded it, cannot say goodbye, so the server waits out the 24 hours
+  (Ctrl+C stops it); checked in Chrome only. Ported from quantized.
+
 ## [0.12.2] - 2026-12-06
 
 Fixes and small features ported from the sibling app quantized, plus

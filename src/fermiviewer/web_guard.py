@@ -233,6 +233,11 @@ async def _index(request: Request, call_next: CallNext) -> Response:
         return _bootstrap(request, target) if _launch_token_ok(request) else _locked(stale=True)
     if not authorized(request):
         return _locked()
+    # Only a navigation: another local page can make a browser send this cookie
+    # with a subresource request, which must not hold the server.
+    navigation = request.headers.get("sec-fetch-dest", "document") == "document"
+    if navigation and (page_requested := getattr(request.app.state, "page_requested", None)):
+        page_requested()  # a reload keeps the server until the new page connects
     return await call_next(request)
 
 

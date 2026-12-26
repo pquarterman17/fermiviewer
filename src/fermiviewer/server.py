@@ -11,29 +11,33 @@ below at all, delegating straight to `cli_script.run_script` and exiting
 with its return code — see that module for the recipe format and output
 layout.
 
-Desktop-style lifecycle: the SPA holds a WebSocket open; when the last
-tab disconnects (and stays gone past a refresh-safe grace period) the
-server exits instead of lingering in the terminal. Armed only by
-main()'s non-dev path — never under tests or --dev.
+Desktop-style lifecycle: the SPA holds a WebSocket open and tells the server
+when its page is really closing. When the last tab is closed (and stays gone
+past a refresh-safe grace period) the server exits instead of lingering in the
+terminal. A socket lost WITHOUT that goodbye -- a tab the browser froze or
+discarded, a sleeping laptop, a crash, a lost network -- does not stop it:
+open images live in this process, so it waits 24 h of awake time
+(`presence.DEFAULT_IDLE_HOURS`; `FV_AUTO_SHUTDOWN_IDLE_HOURS` overrides) for
+the page to come back. The policy is `fermiviewer.presence`. Armed only by
+main()'s non-dev path -- never under tests, --dev, --desktop or
+--no-auto-shutdown (which the Tauri shell passes).
 
 An ACTIVE folder watch (routes/watch.py, Scripting #7) is a deliberate
 exception to "last tab closed": watching a folder unattended means having
-NO browser tab open by design, so the grace-check must not treat that as
-abandonment. While `routes.watch.is_watch_active()` is true, the grace-check
-reschedules itself instead of exiting; ordinary last-tab-closed shutdown
-resumes as soon as the watch is stopped.
+NO browser tab open by design, so that must not be treated as abandonment.
+While `routes.watch.is_watch_active()` is true the server does not stop;
+ordinary shutdown resumes one grace period after the watch is stopped.
 """
 
 from __future__ import annotations
 
-import asyncio
 import sys
 from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse
 
 from fermiviewer import __version__
@@ -45,6 +49,7 @@ from fermiviewer.netprobe import (  # noqa: F401 — re-exported (tests, launche
     _find_free_port,
     _port_listening,
 )
+from fermiviewer.presence import SHORT_GRACE_S, Presence, idle_seconds_from_env
 from fermiviewer.security import (  # noqa: F401 — ALLOWED_HOSTS re-exported for tests
     ALLOWED_HOSTS,
     dev_origins_from_env,
@@ -59,13 +64,9 @@ if TYPE_CHECKING:
 
 _HOST = "127.0.0.1"
 _PORT = 8000
-_SHUTDOWN_GRACE_S = 4.0
 
 # lifecycle state (single-process desktop deployment)
-_auto_shutdown = False
 _server: uvicorn.Server | None = None
-_clients = 0
-_ever_connected = False
 
 
 def _request_shutdown() -> None:
@@ -224,6 +225,8 @@ def create_app(
         }
 
     app.websocket("/api/ws")(_lifecycle_ws)
+    # A reload asks for the page before the old one's socket closes.
+    app.state.page_requested = lambda: presence.page_requested()
 
     # serve the built SPA at / — routes are matched before mounts, so
     # /api/* keeps working; html=True gives index.html fallback
@@ -235,50 +238,38 @@ def create_app(
 
 
 async def _lifecycle_ws(ws: WebSocket) -> None:
-    """Client-presence socket: the SPA connects on load; when the last
-    connection drops and stays gone for the grace period, the server shuts
-    down (if armed by main()). Module-level so its branches don't inflate
-    create_app's complexity."""
-    global _clients, _ever_connected
+    """Client-presence socket: the SPA connects on load and says when its page
+    is closing (`fermiviewer.presence`). Module-level so its branches don't
+    inflate create_app's complexity."""
     # the HTTP middleware doesn't run on the WS upgrade — enforce the same
     # Host + Origin + API-token checks here (closing before accept() → HTTP 403).
     if not host_allowed(ws.headers.get("host")) or not origin_ok(ws) or not authorized(ws):
         await ws.close(code=1008)  # policy violation
         return
     await ws.accept()
-    _clients += 1
-    _ever_connected = True
-    try:
-        while True:
-            await ws.receive_text()  # idles until disconnect
-    except WebSocketDisconnect:
-        pass
-    finally:
-        _clients -= 1
-        if _auto_shutdown and _clients == 0:
-            asyncio.get_running_loop().create_task(_grace_check())
-
-
-async def _grace_check() -> None:
-    """Shut down unless a client reconnected within the grace window
-    (a tab refresh disconnects and reconnects within ~1 s) OR a folder
-    watch is actively running (see this module's docstring): in that case
-    reschedule another check instead of exiting, so ordinary shutdown
-    resumes the moment the watch stops."""
-    await asyncio.sleep(_SHUTDOWN_GRACE_S)
-    if not (_auto_shutdown and _ever_connected and _clients == 0):
-        return
-    if _watch_active():
-        asyncio.get_running_loop().create_task(_grace_check())
-        return
-    print("last tab closed — shutting down")
-    _request_shutdown()
+    await presence.serve(ws)
 
 
 def _watch_active() -> bool:
     from fermiviewer.routes.watch import is_watch_active
 
     return is_watch_active()
+
+
+def _new_presence(*, armed: bool, short_grace_s: float = SHORT_GRACE_S) -> Presence:
+    """The shutdown policy wired to this module. ``_request_shutdown`` and
+    ``_watch_active`` are looked up when called, so tests can replace them."""
+    return Presence(
+        armed=armed,
+        stop=lambda: _request_shutdown(),
+        hold=lambda: _watch_active(),
+        idle_s=idle_seconds_from_env(),
+        short_grace_s=short_grace_s,
+    )
+
+
+# Unarmed until main()'s browser path arms it: never under tests or --dev.
+presence = _new_presence(armed=False)
 
 
 _app: FastAPI | None = None
@@ -404,8 +395,8 @@ def main() -> None:
         _announce_launch(base, url, no_browser=args.no_browser, print_url=args.print_url)
 
     # hold the Server object so the lifecycle watchdog can stop it
-    global _auto_shutdown, _server
-    _auto_shutdown = dist is not None and not args.no_auto_shutdown
+    global _server
+    presence.armed = dist is not None and not args.no_auto_shutdown
     from fermiviewer.logredact import uvicorn_log_config
 
     server = uvicorn.Server(
