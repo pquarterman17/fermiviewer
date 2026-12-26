@@ -63,9 +63,11 @@ This starts the full app at <http://127.0.0.1:8000> and opens your
 browser. The server exits on its own when the last tab closes
 (`--no-auto-shutdown` to keep it running, `--no-browser` to skip the
 auto-open). A tab that goes away without being closed (put to sleep or
-discarded by the browser, crashed, the computer suspended) does not stop
-it: your open images are kept for 24 hours of awake time, and the tab
-finds them when it comes back. Ctrl+C in the terminal stops it at once.
+discarded by the browser, crashed, the computer suspended, the browser
+killed, or the tab taken to another site) does not stop it: your open
+images are kept for 24 hours of awake time, and the tab finds them when it
+comes back. Ctrl+C in the terminal stops it at once; while it is still
+running, a new launch uses the next free port.
 
 ### Option 3 — from source
 

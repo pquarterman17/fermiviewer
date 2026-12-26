@@ -24,9 +24,14 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   stops the server after the same 4 s, while a connection lost without that
   message keeps it for 24 hours of awake time (`FV_AUTO_SHUTDOWN_IDLE_HOURS`
   changes that), and the returning tab reconnects at once and finds its
-  images. Known limits: a tab that crashed, or was closed after the browser
-  discarded it, cannot say goodbye, so the server waits out the 24 hours
-  (Ctrl+C stops it); checked in Chrome only. Ported from quantized.
+  images. Known limits, where the page cannot say goodbye and the server
+  therefore waits out the 24 hours (Ctrl+C stops it, and until then a new
+  launch takes the next free port): a tab that crashed; a tab closed after
+  the browser discarded it; a tab taken to another site and not brought back
+  with Back (before, the server stopped 4 s after leaving the page); and a
+  browser that was killed or ended with the session instead of having its
+  window closed. Once that has happened, closing other tabs does not stop
+  the server early either. Checked in Chrome only. Ported from quantized.
 
 ## [0.12.2] - 2026-12-06
 
