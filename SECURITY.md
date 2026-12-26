@@ -102,10 +102,14 @@ default) uses the same path. The page arms it and answers over
 shell asks the page by evaluating a script that is constant but for an integer
 it formats itself. The page cannot close the window: the shell honours a
 decision only while it is holding a close the user asked for, and only for the
-newest request it sent. The page cannot keep it open either: a page that does
-not acknowledge within 3 s is overridden by a native "Close anyway?" question.
-A script injected into the page, or a local process holding the token, can at
-most arm the guard and so cause that native question to be shown on close.
+newest request it sent. A page that hangs cannot keep it open either: one that
+does not acknowledge within 3 s is overridden by a native "Close anyway?"
+question. That protects against a frozen page, not a hostile one. A script
+injected into the page, or a local process holding the token, can arm the
+guard and then acknowledge or answer "stay" to every close request, so the
+window does not close and the native question never comes; the way out is
+then to end the process. It cannot close the app, and it already holds the
+whole API.
 Details: [docs/api_auth.md](docs/api_auth.md), section 5.
 
 ## Supported Versions

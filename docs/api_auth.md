@@ -410,17 +410,20 @@ page --POST .../close_decision {close, seq: 3}-----------> shell: closes, or sta
   request (the user pressed close again meanwhile), to a number never sent,
   or with no number, is ignored. Unarmed or unasked, every message from the
   page is ignored.
-- **The page cannot trap the user.** If it does not acknowledge a request
-  within 3 s, the shell asks natively: "FermiViewer is not responding. Close
+- **A page that hangs cannot trap the user.** If it does not acknowledge a
+  request within 3 s, the shell asks natively: "FermiViewer is not responding. Close
   anyway?" (Close anyway / Keep open). Closing again does not postpone that
   question, and "Close anyway" closes whatever became of the request while
   the question was up (the server's pipe ended, or the page woke up and
   cancelled); an update that was waiting on it is then not installed and is
-  offered again at the next launch. A page that froze after acknowledging must acknowledge the next
-  request again. A request that could not be delivered gives its number back,
+  offered again at the next launch. A page that froze after acknowledging
+  must acknowledge the next request again. A request that could not be delivered gives its number back,
   so the question the page does have can still be answered. A page that is
   replaced (reload, navigation) and a server whose pipe ends both disarm the
-  guard. The rules are a pure state machine, `src-tauri/src/close_guard.rs`;
+  guard. This is about a frozen page, not a hostile one: a script in the
+  page (or a token holder) that acknowledges or answers "stay" every time
+  keeps the window open with no native question, until the process is ended.
+  The rules are a pure state machine, `src-tauri/src/close_guard.rs`;
   `tests/fixtures/close_guard_sequences.jsonl` runs whole sequences through
   it and through the model shell the page's tests use.
 - **A second close while Cancel is on its way back is answered.** The page

@@ -38,7 +38,7 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   dialog and then closes; if you cancel it or the save fails, the app stays
   open. Looking around (switching images, zoom, pan) is not a change. If the
   page does not respond within 3 s, the app itself asks "not responding,
-  close anyway?", so the question can never stop you closing. Does nothing in
+  close anyway?", so a page that hangs cannot stop you closing. Does nothing in
   a browser tab or in `fv --desktop`. The page still has no access to the
   shell (`docs/api_auth.md`, section 5). Ported from quantized. Not yet run
   in a packaged build.
@@ -49,7 +49,9 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   hidden straight away and the wait happens off the UI thread, so nothing
   stays on screen frozen meanwhile. The server also exits as soon as the
   shell's pipe closes, so a crashed shell no longer leaves it running for up
-  to two seconds.
+  to two seconds. The shell's side of this is tested against a real child
+  process on Linux and macOS only; on Windows its rules and the server's side
+  are tested, the two together not yet.
 - Installing an update from the "Update available" prompt (Windows) now
   asks the local server to shut down first, like closing the window does.
   Before, the app exited from inside the updater and the server was left to
