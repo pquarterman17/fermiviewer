@@ -13,6 +13,14 @@ commit list.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- CI now checks the desktop shell's Rust code on every pull request
+  (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, on Ubuntu
+  and Windows; macOS is added nightly). Before, it was compiled only when a
+  release was cut. No change to the app.
+
 ## [0.12.2] - 2026-12-06
 
 Fixes and small features ported from the sibling app quantized, plus

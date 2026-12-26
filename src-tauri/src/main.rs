@@ -162,7 +162,10 @@ fn hide_console(_cmd: &mut Command) {}
 /// the same `{"status": "ok", ...}` shape, and adopting it navigates this
 /// window into the wrong app's UI — so the body must also name this app.
 fn health_body_ok(buf: &str) -> bool {
-    buf.contains(" 200") && buf.contains("\"status\"") && buf.contains("\"app\"") && buf.contains("\"fermiviewer\"")
+    buf.contains(" 200")
+        && buf.contains("\"status\"")
+        && buf.contains("\"app\"")
+        && buf.contains("\"fermiviewer\"")
 }
 
 /// One HTTP GET /api/health attempt — distinguishes *our* server (200 + a
@@ -318,14 +321,14 @@ fn main() {
                     } else if ok {
                         // Something answered on the port but our sidecar is
                         // gone: never hand the token to it.
-                        let _ = win.eval(&format!(
+                        let _ = win.eval(format!(
                             "window.__fvError && window.__fvError('The FermiViewer \
                              local server stopped before it was ready, and \
                              another program is answering on port {port}. \
                              Close it and start FermiViewer again.')"
                         ));
                     } else {
-                        let _ = win.eval(&format!(
+                        let _ = win.eval(format!(
                             "window.__fvError && window.__fvError('FermiViewer \
                              could not reach its local server on port {port}. \
                              Your antivirus may be scanning the first launch, \
