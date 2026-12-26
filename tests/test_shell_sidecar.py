@@ -5,7 +5,9 @@ Exercised end to end: the stdio claim, the HTTP route asking for a dialog over
 the pipe, the reply coming back, and the server ending with its shell. A
 ``sitecustomize`` on the child's path tries every ordinary way of writing to
 stdout, the moment the pipes are claimed (so during the heavy imports) and
-again once the server is up, to prove none of it reaches the protocol.
+again once the server is up, to prove none of it reaches the protocol. (That
+the entry points claim the pipes before importing the server is pinned by
+tests/test_shell_channel.py; here the noise only starts once they have.)
 
 Written to run on Windows too (binary pipes, no POSIX-only calls, no signals).
 """

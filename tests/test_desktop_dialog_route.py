@@ -6,14 +6,16 @@ shell on the far end is ``shell_fakes.FakeShell``.
 
 from __future__ import annotations
 
+import asyncio
 import io
+import os
 import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 import fermiviewer.server as app_mod
@@ -256,6 +258,39 @@ def test_the_dialog_lock_is_not_left_held_by_a_failure(
     assert not route._dialog_lock.locked()
 
 
+def test_the_lock_outlives_a_request_that_went_away() -> None:
+    """The request is gone but the dialog is still on screen: a second one
+    must stay a 409 until the first really closes."""
+    on_screen = threading.Event()
+    closed = threading.Event()
+
+    def dialog() -> list[str]:
+        on_screen.set()
+        assert closed.wait(10)
+        return ["dropped"]
+
+    async def scenario() -> None:
+        request = asyncio.ensure_future(route._run_dialog(dialog))
+        assert await asyncio.to_thread(on_screen.wait, 10)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+        assert route._dialog_lock.locked()
+        with pytest.raises(HTTPException) as refused:
+            await route._run_dialog(lambda: None)
+        assert refused.value.status_code == 409
+
+    try:
+        asyncio.run(scenario())
+        assert route._dialog_lock.locked()
+    finally:
+        closed.set()
+        for thread in threading.enumerate():
+            if thread.name == "fv-dialog":
+                thread.join(timeout=10)
+    assert not route._dialog_lock.locked()
+
+
 # -- the marker cookie -------------------------------------------------------
 
 
@@ -310,17 +345,20 @@ def test_a_plain_browser_session_never_sees_the_marker(app: FastAPI) -> None:
 
 @pytest.fixture
 def no_watchdog(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    """Record the exit watchdog instead of arming it."""
+    """Record the exit watchdog instead of arming it: the delay of each one
+    that was started (a timer that is built but never started ends nothing)."""
     armed: list[float] = []
 
     class Recorded:
         daemon = False
 
-        def __init__(self, interval: float, *_a: Any, **_k: Any) -> None:
-            armed.append(interval)
+        def __init__(self, interval: float, function: Any, args: Any = ()) -> None:
+            assert (function, tuple(args)) == (os._exit, (0,))
+            self.interval = interval
 
         def start(self) -> None:
-            pass
+            assert self.daemon  # must not keep the process alive itself
+            armed.append(self.interval)
 
     monkeypatch.setattr("fermiviewer.shell_server.threading.Timer", Recorded)
     return armed

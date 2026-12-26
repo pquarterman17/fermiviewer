@@ -296,3 +296,75 @@ def test_claimed_stdio_carries_only_what_the_channel_writes() -> None:
     assert done.returncode == 0, done.stderr.decode(errors="replace")
     # byte-exact: no newline translation, and none of the noise
     assert done.stdout == b"got h\xc3\xa9llo\r\n"
+
+
+# With stderr closed, the lowest free descriptor is 2: a plain dup would make
+# the protocol pipe the process's stderr. Exit codes only (stderr is gone).
+_LOW_FD_PROBE = """
+import os, sys
+from fermiviewer import shell_channel as sc
+
+os.close(2)
+fd = sc._private_fd(1)
+if fd < 3:
+    os._exit(3)
+if os.get_inheritable(fd):
+    os._exit(4)
+try:
+    os.fstat(2)
+except OSError:
+    os._exit(0)  # the spare low duplicate was closed again
+os._exit(5)
+"""
+
+
+def test_a_private_fd_never_lands_on_a_closed_standard_stream() -> None:
+    done = subprocess.run(
+        [sys.executable, "-c", _LOW_FD_PROBE],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        timeout=120,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        check=False,
+    )
+    assert done.returncode == 0
+
+
+# The entry points claim the pipes BEFORE importing the server, so nothing the
+# heavy imports print can reach the protocol. The probe replaces the claim
+# with a spy that reports whether the server is loaded yet, and stops there.
+_EARLY_CLAIM_PROBE = """
+import runpy, sys
+from fermiviewer import shell_channel as sc
+
+def spy(argv=None):
+    early = "fermiviewer.server" not in sys.modules and "uvicorn" not in sys.modules
+    raise SystemExit(7 if early and argv is None else 8)
+
+sc.claim_from_argv = spy
+entry = sys.argv[1]
+sys.argv = ["fv", "--shell-channel", "stdio"]
+# not run as __main__: only the import-time part, never main()
+if entry.endswith(".py"):
+    runpy.run_path(entry, run_name="fv_probe")
+else:
+    __import__(entry)
+raise SystemExit(9)  # the entry point never claimed
+"""
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["fermiviewer.__main__", str(Path(__file__).parents[1] / "tools/bundle/fv_entry.py")],
+    ids=["python -m fermiviewer", "the frozen sidecar's entry"],
+)
+def test_the_entry_points_claim_the_pipes_before_importing_the_server(entry: str) -> None:
+    done = subprocess.run(
+        [sys.executable, "-c", _EARLY_CLAIM_PROBE, entry],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        timeout=300,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        check=False,
+    )
+    assert done.returncode == 7, done.stderr.decode(errors="replace")
