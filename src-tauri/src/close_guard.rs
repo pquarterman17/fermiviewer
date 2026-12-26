@@ -4,7 +4,9 @@
 // before closing with unsaved work" is on; a close asked for while armed is
 // held until the page says what to do. A page that does not acknowledge in
 // ACK_TIMEOUT gets a native "not responding" question, so it can never trap
-// the user. close_flow.rs does the effects. Ported from the sibling quantized
+// the user; "Close anyway" there closes from every state (a difference from
+// quantized, which drops it once the request is no longer waiting).
+// close_flow.rs does the effects. Ported from the sibling quantized
 // shell (its plans/close_guard_sequence_2026-12-26.md has the reasoning).
 //
 // Numbered requests: every request sent to the page carries a number the
@@ -124,6 +126,12 @@ pub fn step(state: State, event: Event) -> (State, Action) {
     match (state, event) {
         (Closing, Event::CloseRequested { intent, .. }) => approve(intent),
         (Closing, _) => same,
+
+        // "Close anyway" is the user's own answer, in a native dialog the
+        // page cannot reach: it closes whatever became of the request
+        // meanwhile (the pipe ended, or the page woke up and cancelled). The
+        // intent went with the request; the app exits.
+        (Disarmed | Armed, Event::Override { close: true }) => approve(Intent::Exit),
 
         (Disarmed, Event::Guard { armed: true }) => (Armed, Nothing),
         (Disarmed, Event::CloseRequested { intent, .. }) => approve(intent),
@@ -276,6 +284,9 @@ pub fn step(state: State, event: Event) -> (State, Action) {
                 (Armed, Nothing)
             }
         }
+        // The old question, answered after the page woke up and the user
+        // asked again: still their answer. "Keep open" there changes nothing.
+        (Asked { intent, .. }, Event::Override { close: true }) => approve(intent),
         (Asked { .. }, _) => same,
 
         // Asked again: the page must acknowledge again, so one that froze

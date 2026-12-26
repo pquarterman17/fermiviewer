@@ -50,6 +50,10 @@ function step(state: State, event: Internal): [State, Action] {
   const same: [State, Action] = [state, "nothing"];
   const approve = (intent: Intent): [State, Action] => [{ phase: "closing" }, `proceed ${intent}`];
   if (state.phase === "closing") return event.do === "close" ? approve(event.intent) : same;
+  // "Close anyway" closes from every state.
+  if (event.do === "override" && event.close && (state.phase === "disarmed" || state.phase === "armed")) {
+    return approve("exit");
+  }
   if (state.phase === "disarmed") {
     if (event.do === "guard" && event.armed) return [{ phase: "armed" }, "nothing"];
     return event.do === "close" ? approve(event.intent) : same;
@@ -83,8 +87,8 @@ function step(state: State, event: Internal): [State, Action] {
         if (deadline === null || event.now < deadline) return same;
         return [{ phase: "asked", deadline: null, intent, seq }, "not responding"];
       case "override":
-        if (deadline !== null) return same;
-        return event.close ? approve(intent) : [{ phase: "armed" }, "nothing"];
+        if (event.close) return approve(intent);
+        return deadline !== null ? same : [{ phase: "armed" }, "nothing"];
     }
   }
   switch (event.do) {

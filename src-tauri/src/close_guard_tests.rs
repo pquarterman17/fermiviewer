@@ -78,7 +78,7 @@ fn every_transition_from_disarmed() {
             same,
             same,
             same,
-            same,
+            (Closing, Proceed(Exit)),
             same,
         ],
     );
@@ -101,7 +101,7 @@ fn every_transition_from_armed() {
             same,
             same,
             same,
-            same,
+            (Closing, Proceed(Exit)),
             same,
         ],
     );
@@ -126,7 +126,7 @@ fn every_transition_while_waiting_for_the_acknowledgement() {
             (Closing, Proceed(Exit)),
             (Armed, Nothing),
             same,
-            same,
+            (Closing, Proceed(Exit)),
             same,
         ],
     );
@@ -569,4 +569,16 @@ fn a_request_lost_after_a_stray_acknowledgement_asks_the_user_at_once() {
         step(silent, Event::Override { close: false }),
         (Armed, Nothing)
     );
+}
+
+#[test]
+fn close_anyway_keeps_the_intent_while_a_request_is_held_and_exits_otherwise() {
+    let due = Some(Instant::now() + ACK_TIMEOUT);
+    let anyway = Event::Override { close: true };
+    assert_eq!(step(asked(due, Update), anyway), (Closing, Proceed(Update)));
+    assert_eq!(step(acked(Update), anyway), (Closing, Proceed(Update)));
+    for gone in [Disarmed, Armed] {
+        assert_eq!(step(gone, anyway), (Closing, Proceed(Exit)));
+    }
+    assert_eq!(step(Closing, anyway), (Closing, Nothing));
 }
