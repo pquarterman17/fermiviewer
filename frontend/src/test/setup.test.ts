@@ -23,6 +23,16 @@ describe("shared test environment", () => {
     }).not.toThrow();
   });
 
+  it("answers negated and compound colour-scheme queries as a dark OS would", () => {
+    const m = (query: string): boolean => window.matchMedia(query).matches;
+    expect(m("not all and (prefers-color-scheme: dark)")).toBe(false);
+    expect(m("not all and (prefers-color-scheme: light)")).toBe(true);
+    expect(m("(prefers-color-scheme: dark) and (min-width: 99999px)")).toBe(false);
+    expect(m("(prefers-color-scheme:light), (min-width: 1px)")).toBe(true);
+    const list = window.matchMedia("(prefers-color-scheme: dark)");
+    expect(list.media).toBe("(prefers-color-scheme: dark)");
+  });
+
   it("tolerates pointer capture for a synthetic pointer, and nothing else", () => {
     const el = document.createElement("div");
     document.body.append(el);

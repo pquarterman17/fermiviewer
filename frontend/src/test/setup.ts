@@ -137,15 +137,21 @@ ensureStorage("sessionStorage");
 // test of another OS or viewport spies on `window.matchMedia` itself
 // (CompactLayout.test.tsx), which replaces this wrapper.
 const nativeMatchMedia = window.matchMedia.bind(window);
+const SCHEME = /(prefers-color-scheme:\s*)(light|dark)/g;
 window.matchMedia = (query: string): MediaQueryList => {
   const list = nativeMatchMedia(query);
-  const scheme = /prefers-color-scheme:\s*(light|dark)/.exec(query);
-  if (scheme) {
-    // An own property shadows the prototype getter and keeps `list` a real
-    // MediaQueryList, so add/removeEventListener still work on it.
+  SCHEME.lastIndex = 0;
+  if (SCHEME.test(query)) {
+    // A dark OS answers a query the way jsdom's light OS answers the same
+    // query with light and dark swapped, which stays right for negated and
+    // compound queries. An own property shadows the prototype getter and
+    // keeps `list` a real MediaQueryList (its `media` is the caller's query),
+    // so add/removeEventListener still work on it.
+    const swapped = query.replace(SCHEME, (_all, head: string, scheme: string) =>
+      head + (scheme === "dark" ? "light" : "dark"));
     Object.defineProperty(list, "matches", {
       configurable: true,
-      value: scheme[1] === "dark",
+      value: nativeMatchMedia(swapped).matches,
     });
   }
   return list;
