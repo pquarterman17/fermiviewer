@@ -215,7 +215,11 @@ def test_a_shell_that_went_away_is_a_502(attached: FastAPI, shell: FakeShell) ->
     assert _post(TestClient(attached), {"kind": "pick-folder"}).status_code == 502
 
 
-def test_a_second_dialog_while_one_is_open_is_409(attached: FastAPI, shell: FakeShell) -> None:
+def test_a_second_dialog_while_one_is_open_is_409(
+    attached: FastAPI, shell: FakeShell, tmp_path: Path
+) -> None:
+    # absolute on this platform: "/abs/..." is not, on Windows with Python 3.13
+    chosen = str(tmp_path / "study.fvp")
     shell.answer = None  # the first dialog stays on screen
     client = TestClient(attached)
     first: list[Any] = []
@@ -233,10 +237,10 @@ def test_a_second_dialog_while_one_is_open_is_409(attached: FastAPI, shell: Fake
     # the server is not blocked while the dialog is up
     assert TestClient(attached).get("/api/health").status_code == 200
 
-    shell.send({"id": shell.requests[0]["id"], "paths": ["/abs/study.fvp"]})
+    shell.send({"id": shell.requests[0]["id"], "paths": [chosen]})
     thread.join(timeout=10)
     assert not thread.is_alive()
-    assert first[0].json() == {"paths": ["/abs/study.fvp"]}
+    assert first[0].json() == {"paths": [chosen]}
     # released: the next dialog opens
     shell.answer = lambda _r: {"paths": None}
     assert _post(TestClient(attached), {"kind": "pick-folder"}).status_code == 200
