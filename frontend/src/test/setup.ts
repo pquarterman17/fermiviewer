@@ -128,23 +128,45 @@ function ensureStorage(name: "localStorage" | "sessionStorage"): void {
 ensureStorage("localStorage");
 ensureStorage("sessionStorage");
 
-// jsdom has no matchMedia; uPlot reads it at module import (setPxRatio) so any
-// test importing a chart-bearing module needs it defined before that import.
-if (typeof globalThis.matchMedia === "undefined") {
-  Object.defineProperty(globalThis, "matchMedia", {
-    configurable: true,
-    value: (query: string): MediaQueryList =>
-      ({
-        matches: false,
-        media: query,
-        onchange: null,
-        addListener: () => {},
-        removeListener: () => {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        dispatchEvent: () => false,
-      }) as unknown as MediaQueryList,
-  });
+// jsdom 31.3 added `window.matchMedia`, and its OS is LIGHT:
+// "(prefers-color-scheme: light)" matches. Before that there was no
+// matchMedia here (this file stubbed one that matched nothing), so
+// `systemTheme()` resolved to dark and the theme tests were written against a
+// dark OS. Keep the test OS dark and leave every other query (widths,
+// resolution, uPlot's pixel-ratio probe at import) to jsdom's own answer. A
+// test of another OS or viewport spies on `window.matchMedia` itself
+// (CompactLayout.test.tsx), which replaces this wrapper.
+const nativeMatchMedia = window.matchMedia.bind(window);
+window.matchMedia = (query: string): MediaQueryList => {
+  const list = nativeMatchMedia(query);
+  const scheme = /prefers-color-scheme:\s*(light|dark)/.exec(query);
+  if (scheme) {
+    // An own property shadows the prototype getter and keeps `list` a real
+    // MediaQueryList, so add/removeEventListener still work on it.
+    Object.defineProperty(list, "matches", {
+      configurable: true,
+      value: scheme[1] === "dark",
+    });
+  }
+  return list;
+};
+
+// jsdom 31.3 made pointer capture strict, as browsers are: setPointerCapture
+// and releasePointerCapture throw NotFoundError for a pointer id that is not
+// active. A synthetic `fireEvent.pointerDown` never makes a pointer active
+// (in a browser the real press does), so every drag test of a handle that
+// captures its pointer died inside the handler. Tolerate that one error and
+// keep every other failure loud.
+for (const name of ["setPointerCapture", "releasePointerCapture"] as const) {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- re-bound to the element below
+  const native = Element.prototype[name];
+  Element.prototype[name] = function (this: Element, pointerId: number): void {
+    try {
+      native.call(this, pointerId);
+    } catch (error) {
+      if ((error as { name?: unknown } | null)?.name !== "NotFoundError") throw error;
+    }
+  };
 }
 
 // jsdom has no ResizeObserver; SpectrumPlot uses one to keep its uPlot sized
