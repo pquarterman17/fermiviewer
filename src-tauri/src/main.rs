@@ -17,22 +17,30 @@
 // sidecar as FV_API_TOKEN, and navigates to the launch URL `/?token=...`; the
 // server trades that for an HttpOnly cookie and redirects the token out of
 // the URL.
+//
+// Shell channel (shell_channel.rs): the sidecar's stdin/stdout are private
+// pipes to this shell. The server asks over them for native file dialogs, and
+// is asked over them to shut down. The page gets no Tauri IPC.
 
 #![cfg_attr(
     all(not(debug_assertions), target_os = "windows"),
     windows_subsystem = "windows"
 )]
 
+mod shell_channel;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::Manager;
 
-struct ServerProc(Mutex<Option<Child>>);
+use shell_channel::{Sidecar, SHUTDOWN_GRACE};
+
+struct ServerProc(Mutex<Option<Sidecar>>);
 
 const DEFAULT_PORT: u16 = 8000;
 
@@ -88,15 +96,44 @@ const SIDECAR_EXE: &str = "fv-server.exe";
 #[cfg(not(target_os = "windows"))]
 const SIDECAR_EXE: &str = "fv-server";
 
-fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child> {
-    // Passing --port explicitly pins the server to the port this shell will
-    // navigate to. Without it, a busy default port makes the fv CLI fall
-    // back to an ephemeral port of ITS OWN choosing — one this shell can't
-    // discover, so the health poll times out against the wrong port.
-    let port_arg = port.to_string();
-    // The sidecar watches this pid and exits when the shell dies, so a
-    // crashed shell can never orphan a server holding the port.
-    let pid_arg = std::process::id().to_string();
+/// The sidecar's arguments after the program (and `-m fermiviewer` in dev).
+/// `--port` is always explicit: it pins the server to the port this shell
+/// will navigate to. Without it, a busy default port makes the fv CLI fall
+/// back to an ephemeral port of ITS OWN choosing, one this shell can't
+/// discover (and in shell-channel mode its notice about that goes to devnull).
+/// `--parent-pid`: the sidecar watches this pid and exits when the shell
+/// dies, so a crashed shell can never orphan a server holding the port.
+/// `--shell-channel stdio`: its stdin/stdout are the private protocol pipes.
+fn server_args(port: u16, parent_pid: u32) -> [String; 8] {
+    [
+        "--no-browser",
+        "--no-auto-shutdown",
+        "--parent-pid",
+        &parent_pid.to_string(),
+        "--port",
+        &port.to_string(),
+        "--shell-channel",
+        "stdio",
+    ]
+    .map(String::from)
+}
+
+/// The settings both ways of starting the server share.
+fn start_server(mut cmd: Command, port: u16, token: &str) -> std::io::Result<Child> {
+    cmd.args(server_args(port, std::process::id()))
+        .env("FV_API_TOKEN", token)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    // A release Windows shell has no console, so no stderr to hand down: give
+    // the server the null device instead of an invalid handle.
+    if cfg!(all(target_os = "windows", not(debug_assertions))) {
+        cmd.stderr(Stdio::null());
+    }
+    hide_console(&mut cmd);
+    cmd.spawn()
+}
+
+fn spawn_server(repo: &std::path::Path, port: u16, token: &str) -> std::io::Result<Child> {
     // 1) installed app: the PyInstaller sidecar ships as a resource
     //    next to the shell exe (<install>/fv-server/fv-server[.exe])
     if let Ok(exe) = std::env::current_exe() {
@@ -106,18 +143,7 @@ fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child
                 dir.join("resources").join("fv-server").join(SIDECAR_EXE),
             ] {
                 if cand.is_file() {
-                    let mut cmd = Command::new(&cand);
-                    cmd.args([
-                        "--no-browser",
-                        "--no-auto-shutdown",
-                        "--parent-pid",
-                        &pid_arg,
-                        "--port",
-                        &port_arg,
-                    ]);
-                    cmd.env("FV_API_TOKEN", token);
-                    hide_console(&mut cmd);
-                    return cmd.spawn();
+                    return start_server(Command::new(&cand), port, token);
                 }
             }
         }
@@ -130,20 +156,8 @@ fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child
     #[cfg(not(target_os = "windows"))]
     let python = repo.join(".venv").join("bin").join("python");
     let mut cmd = Command::new(python);
-    cmd.args([
-        "-m",
-        "fermiviewer",
-        "--no-browser",
-        "--no-auto-shutdown",
-        "--parent-pid",
-        &pid_arg,
-        "--port",
-        &port_arg,
-    ])
-    .current_dir(repo)
-    .env("FV_API_TOKEN", token);
-    hide_console(&mut cmd);
-    cmd.spawn()
+    cmd.args(["-m", "fermiviewer"]).current_dir(repo);
+    start_server(cmd, port, token)
 }
 
 #[cfg(target_os = "windows")]
@@ -209,21 +223,22 @@ fn sidecar_alive(app: &tauri::AppHandle) -> bool {
     let Ok(mut guard) = state.0.lock() else {
         return false;
     };
-    let alive = match guard.as_mut() {
-        Some(child) => matches!(child.try_wait(), Ok(None)),
-        None => false,
-    };
-    alive
+    guard.as_mut().is_some_and(Sidecar::is_alive)
 }
 
+/// Stop the sidecar: ask it to shut down over the shell channel, wait up to
+/// `SHUTDOWN_GRACE`, then kill it. The window is hidden first so the wait is
+/// not seen. Idempotent (the close event and the exit event both call it).
 fn kill_server(app: &tauri::AppHandle) {
-    if let Some(state) = app.try_state::<ServerProc>() {
-        if let Ok(mut guard) = state.0.lock() {
-            if let Some(mut child) = guard.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+    let Some(state) = app.try_state::<ServerProc>() else {
+        return;
+    };
+    let sidecar = state.0.lock().ok().and_then(|mut guard| guard.take());
+    if let Some(sidecar) = sidecar {
+        if let Some(win) = app.get_webview_window(shell_channel::MAIN_LABEL) {
+            let _ = win.hide();
         }
+        sidecar.stop(SHUTDOWN_GRACE);
     }
 }
 
@@ -305,7 +320,9 @@ fn main() {
                 pick_free_port().unwrap_or(DEFAULT_PORT)
             };
             let child = spawn_server(&repo, port, &token)?;
-            app.manage(ServerProc(Mutex::new(Some(child))));
+            // Takes the child's pipes: dialogs are answered from here on.
+            let sidecar = Sidecar::attach(app.handle().clone(), child);
+            app.manage(ServerProc(Mutex::new(Some(sidecar))));
 
             // The window is already showing the bundled splash. Wait for
             // the server off the UI thread, then navigate to the live app
@@ -366,6 +383,23 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sidecar_gets_the_shell_channel_and_an_explicit_port() {
+        assert_eq!(
+            server_args(49321, 4242),
+            [
+                "--no-browser",
+                "--no-auto-shutdown",
+                "--parent-pid",
+                "4242",
+                "--port",
+                "49321",
+                "--shell-channel",
+                "stdio"
+            ]
+        );
+    }
 
     #[test]
     fn app_url_formats_default_and_fallback_ports() {

@@ -175,6 +175,17 @@ jobs:
           fi
           echo "sidecar healthy, SPA served"
 
+      # The frozen sidecar the way the desktop shell runs it: private stdio
+      # pipes for the shell channel (native file dialogs, graceful shutdown).
+      # One dialog round trip, then stdin closes and the server must exit
+      # cleanly having written nothing else to the pipe.
+      - name: Smoke-test the sidecar's shell channel
+        shell: bash
+        run: |
+          exe=dist-sidecar/fv-server/fv-server
+          if [ "$RUNNER_OS" = "Windows" ]; then exe="$exe.exe"; fi
+          uv run python tools/bundle/smoke_shell_channel.py "$exe"
+
       # The health/SPA probes above would still pass if the spec dropped a
       # data file; these assert the frozen bundle carries each one (PyInstaller
       # 6 nests datas under _internal/, older layouts put them beside the exe).
