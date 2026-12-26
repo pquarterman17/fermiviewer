@@ -1,6 +1,6 @@
 // Closing a dialog that a menu entry opened must not strand focus on <body>:
-// the entry is gone with its dropdown, so fall back to that menu's bar button,
-// or to the main stage.
+// the entry is gone with its dropdown, so fall back to the main stage (where
+// the workspace keys work), or to that menu's bar button when there is none.
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import ModalDialog from "./ModalDialog";
 
-function Shell() {
+function Shell({ stage = true }: { stage?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialog, setDialog] = useState(false);
   return (
@@ -34,7 +34,7 @@ function Shell() {
           )}
         </div>
       </div>
-      <div className="fvd-stage" />
+      {stage && <div className="fvd-stage" />}
       <button onClick={() => setDialog(true)}>Plain opener</button>
       {dialog && (
         <ModalDialog ariaLabel="Dlg" className="x" onClose={() => setDialog(false)}>
@@ -46,12 +46,22 @@ function Shell() {
 }
 
 describe("ModalDialog focus restore fallbacks", () => {
-  it("returns to the menu-bar button when the menu entry that opened it is gone", async () => {
+  it("returns to the stage when the menu entry that opened it is gone", async () => {
     const user = userEvent.setup();
     render(<Shell />);
     await user.click(screen.getByText("File"));
     await user.click(screen.getByText("Export…"));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.querySelector(".fvd-stage")).toHaveFocus();
+  });
+
+  it("returns to the menu-bar button when there is no stage to take focus", async () => {
+    const user = userEvent.setup();
+    render(<Shell stage={false} />);
+    await user.click(screen.getByText("File"));
+    await user.click(screen.getByText("Export…"));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("File")).toHaveFocus();

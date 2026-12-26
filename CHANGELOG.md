@@ -43,6 +43,28 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   browser that was killed or ended with the session instead of having its
   window closed. Once that has happened, closing other tabs does not stop
   the server early either. Checked in Chrome only. Ported from quantized.
+### Fixed
+- **Delete acts only on measures that show as selected.** A shift-drag
+  selection of several measures stayed in force after switching to another
+  image or starting a compare. Delete then removed nothing on the new image
+  (not even the measure selected there), the polygon keys stopped working
+  there, and in a split, flicker or subtract compare Delete removed the
+  selected measures although that view does not draw them. Delete and the
+  polygon keys now use only the selection drawn on the active image. In a
+  split, flicker or subtract compare, Delete is therefore the "close image"
+  key (it asks first), as it already was there with nothing selected.
+  Deleting the measure selected on one image no longer clears a shift-drag
+  selection held for another image. Side by side, Delete now removes the
+  measure selected on the active image on the first press even when a
+  selection was left on an image no pane shows; a selection that is only on
+  another pane is still not deleted by the key.
+- **The keyboard works again after a dialog opened from the menu bar.**
+  Closing a dialog chosen from a menu (Preferences, Export, Keyboard
+  Shortcuts and the others) left focus on that menu's title when nothing had
+  focus before, so the arrow keys walked the menu titles and Delete did
+  nothing until the user clicked the image. Focus now goes to the stage; it
+  still returns to the control that had focus before the menu when there
+  was one.
 
 ## [0.12.2] - 2026-12-06
 

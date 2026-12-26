@@ -7,6 +7,7 @@ import { useEffect, type RefObject } from "react";
 
 import type { StageHandle } from "../components/Stage/Stage";
 import { autoWindow } from "../lib/display";
+import { visibleSelectedMeasures } from "../lib/measureSelection";
 import { loadPrefs } from "../lib/prefs";
 import { registerEscape } from "../lib/escapeStack";
 import { renameSingleImage } from "../lib/rename";
@@ -275,26 +276,24 @@ export function useAppHotkeys(ctx: AppHotkeysCtx): void {
           // inside a floating tool window, which has its own controls.
           if (e.shiftKey || inToolWindow) return;
           // Precedence: a selected annotation/measure wins (active-editing
-          // context); otherwise Del removes the selected file(s) from the
-          // library panel. closeImage is session-only — the file on disk
+          // context), but only one that shows as selected on the active
+          // image (lib/measureSelection); otherwise Del removes the selected
+          // file(s) from the library panel. closeImage is session-only — the file on disk
           // stays — so this just unloads, matching the right-click "Close".
-          if (s.activeId && s.selectedMulti.length > 0) {
+          if (s.activeId && visibleSelectedMeasures(s).length > 0) {
+            const picked = visibleSelectedMeasures(s);
             const prof = useStageInfo.getState().profile;
-            for (const mid of s.selectedMulti) {
+            for (const mid of picked) {
               s.removeMeasure(s.activeId, mid);
               // clear the dock chart if its profile measure was deleted
               if (prof?.measureId === mid) {
                 useStageInfo.getState().setProfile(null);
               }
             }
-            s.setSelectedMulti([]);
-          } else if (s.activeId && s.selectedMeasure) {
-            const sel = s.selectedMeasure;
-            s.removeMeasure(s.activeId, sel);
-            const prof = useStageInfo.getState().profile;
-            if (prof?.measureId === sel) {
-              useStageInfo.getState().setProfile(null);
-            }
+            // drop only what was acted on: a marquee held for another image
+            // is still drawn as selected when the user returns to it
+            const kept = s.selectedMulti.filter((id) => !picked.includes(id));
+            if (kept.length !== s.selectedMulti.length) s.setSelectedMulti(kept);
           } else {
             const ids = s.selected.length
               ? [...s.selected]
