@@ -125,6 +125,42 @@ describe("presence messages", () => {
     expect(FakeSocket.made).toHaveLength(before + 1);
   });
 
+  it("says closing on the socket of the latest connection", () => {
+    const ws = last();
+    expect(ws).not.toBe(FakeSocket.made[0]); // reconnected since the page loaded
+    beforeunload();
+    pagehide(false);
+    expect(ws.sent.at(-1)).toBe("closing");
+    visibility("hidden"); // forget that unload
+    visibility("visible");
+  });
+
+  it("says nothing on a socket that is no longer open", () => {
+    const ws = last();
+    ws.close();
+    const said = ws.sent.length;
+    beforeunload();
+    pagehide(false);
+    expect(ws.sent).toHaveLength(said);
+    visibility("hidden");
+    visibility("visible"); // reconnects
+    last().open();
+  });
+
+  it("starts the back-off again after waking", async () => {
+    last().close(); // retry in 500 ms, then 1 s, then 2 s
+    await vi.advanceTimersByTimeAsync(500);
+    last().close();
+    await vi.advanceTimersByTimeAsync(1000);
+    last().close();
+    window.dispatchEvent(new Event("online"));
+    const woken = FakeSocket.made.length;
+    last().close(); // the server is not back yet
+    await vi.advanceTimersByTimeAsync(600);
+    expect(FakeSocket.made).toHaveLength(woken + 1);
+    last().open();
+  });
+
   it("does not reconnect on waking once the session has expired", () => {
     useConnection.setState({ sessionExpired: true });
     last().close();

@@ -317,6 +317,52 @@ def test_unknown_or_oversized_messages_are_ignored(junk: str) -> None:
     assert run(scenario).exits == [pytest.approx(IDLE)]
 
 
+def test_a_second_hello_cannot_rename_a_socket() -> None:
+    def scenario(w: _World) -> None:
+        w.drop(w.open("b"))  # asleep
+        a = w.open("a")
+        w.presence.message(a, "hello b")  # would pass for the sleeper coming back
+        w.presence.message(a, "hello c b")  # or for the page that replaced it
+        w.close(a)
+
+    assert run(scenario).exits == [pytest.approx(IDLE)]
+
+
+def test_closing_a_reloaded_page_stops_after_the_short_grace() -> None:
+    def scenario(w: _World) -> None:
+        a = w.open("a")
+        w.presence.page_requested()
+        w.close(a)
+        w.at(1.0, lambda: w.close(w.open("b", "a")))  # the requested page arrived
+
+    # not held for what is left of PAGE_LOAD_S
+    assert run(scenario).exits[0] <= 2 * SHORT_GRACE_S + 1e-6
+
+
+def test_a_page_that_said_closing_but_came_back_is_waited_for_again() -> None:
+    def scenario(w: _World) -> None:
+        w.close(w.open("a"))  # e.g. its unload was cancelled after pagehide
+        w.at(1.0, lambda: w.drop(w.open("a")))
+
+    assert run(scenario).exits[0] >= IDLE
+
+
+def test_remembered_pages_are_capped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("fermiviewer.presence._MAX_PAGES", 3)
+
+    def scenario(w: _World) -> None:
+        keep = w.open("keep")
+        for i in range(10):
+            w.close(w.open(f"c{i}"))
+            w.drop(w.open(f"l{i}"))
+        w.close(keep)
+
+    w = _World(armed=False)
+    scenario(w)
+    assert list(w.presence._closed) == ["c8", "c9", "keep"]
+    assert list(w.presence._lost) == ["l7", "l8", "l9"]
+
+
 def test_serve_reads_messages_and_survives_a_binary_frame() -> None:
     events = [
         {"type": "websocket.receive", "bytes": b"closing"},
@@ -363,6 +409,13 @@ def test_the_server_holds_for_its_real_folder_watch(monkeypatch: pytest.MonkeyPa
     assert not srv.presence._hold()
     active[0] = True
     assert srv.presence._hold()
+
+
+def test_the_server_reads_its_idle_hours_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(IDLE_HOURS_ENV, "2")
+    assert srv._new_presence(armed=True).idle_s == 2 * HOUR
 
 
 def test_the_server_is_unarmed_until_main_arms_it() -> None:
