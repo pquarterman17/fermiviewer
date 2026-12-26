@@ -13,6 +13,17 @@ commit list.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **Delete acts only on measures that show as selected.** A shift-drag
+  selection of several measures stayed in force after switching to another
+  image or starting a compare. Delete then removed nothing on the new image
+  (not even the measure selected there), the polygon keys stopped working
+  there, and in a split, flicker or subtract compare Delete removed the
+  selected measures although that view does not draw them. Delete and the
+  polygon keys now use only the selection drawn on the active image.
+
 ## [0.12.2] - 2026-12-06
 
 Fixes and small features ported from the sibling app quantized, plus

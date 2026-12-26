@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 
 import { imageToScreen, type Size } from "../../lib/geometry";
+import { liveMulti } from "../../lib/measureSelection";
 import { useStageInfo } from "../../store/stage";
 import {
   OVERLAY_FONT_PX,
@@ -131,7 +132,8 @@ export default function MeasureOverlay({
     imageId,
     measures,
     selected,
-    multiSelected: selectedMulti.length > 0,
+    // a marquee left on another image is not a selection here
+    multiSelected: liveMulti(selectedMulti, measures).length > 0,
     capturing: pending != null,
     img,
     svgRef,
