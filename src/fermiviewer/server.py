@@ -411,8 +411,14 @@ def main() -> None:
 
     # with the shell channel on, stdout is devnull: keep the access log
     log_config = uvicorn_log_config(access_to_stderr=shell_streams is not None)
+    # ... and plain: uvicorn colours by isatty(), which is true for the devnull
+    # stdout on Windows (NUL is a character device), so the shell's log would
+    # fill with escape codes. None keeps uvicorn's own choice everywhere else.
+    use_colors = False if shell_streams is not None else None
     server = uvicorn.Server(
-        uvicorn.Config(get_app(), host=host, port=port, log_config=log_config)
+        uvicorn.Config(
+            get_app(), host=host, port=port, log_config=log_config, use_colors=use_colors
+        )
     )
     _server = server
     _start_parent_watch(args.parent_pid)
