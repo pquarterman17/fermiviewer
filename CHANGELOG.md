@@ -30,9 +30,11 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Closing the desktop app now asks the local server to shut down and waits up
-  to 3 s before ending it, instead of killing it at once. The server also
-  exits as soon as the shell's pipe closes, so a crashed shell no longer
-  leaves it running for up to two seconds.
+  to 3 s before ending it, instead of killing it at once. The window is
+  hidden straight away and the wait happens off the UI thread, so nothing
+  stays on screen frozen meanwhile. The server also exits as soon as the
+  shell's pipe closes, so a crashed shell no longer leaves it running for up
+  to two seconds.
 - CI now checks the desktop shell's Rust code on every pull request
   (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, on Ubuntu
   and Windows; macOS is added nightly). Before, it was compiled only when a

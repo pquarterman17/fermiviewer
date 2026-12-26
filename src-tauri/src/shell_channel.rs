@@ -335,20 +335,22 @@ impl Sidecar {
     /// Take over a child spawned with stdin and stdout piped: one thread
     /// drains stdout for as long as the child lives (a full pipe would block
     /// it), another shows the dialogs.
-    pub fn attach(app: AppHandle, mut child: Child) -> Self {
+    pub fn attach(app: AppHandle, child: Child) -> Self {
+        Self::attach_with(child, move |request| show_dialog(&app, request))
+    }
+
+    /// `attach` with the dialog itself supplied (the tests fake it).
+    pub fn attach_with(
+        mut child: Child,
+        show: impl Fn(&DialogRequest) -> Result<Option<Vec<PathBuf>>, String> + Send + 'static,
+    ) -> Self {
         let stdin: Pipe = Arc::new(Mutex::new(child.stdin.take()));
         let (requests, queue) = channel();
         if let Some(stdout) = child.stdout.take() {
             std::thread::spawn(move || pump(BufReader::new(stdout), requests));
         }
         let replies = stdin.clone();
-        std::thread::spawn(move || {
-            serve(
-                queue,
-                |request| show_dialog(&app, request),
-                |line| write_pipe(&replies, line),
-            )
-        });
+        std::thread::spawn(move || serve(queue, show, |line| write_pipe(&replies, line)));
         Sidecar { child, stdin }
     }
 

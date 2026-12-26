@@ -20,27 +20,29 @@
 //
 // Shell channel (shell_channel.rs): the sidecar's stdin/stdout are private
 // pipes to this shell. The server asks over them for native file dialogs, and
-// is asked over them to shut down. The page gets no Tauri IPC.
+// is asked over them to shut down (server_proc.rs; never on the UI thread
+// while the window is shown). The page gets no Tauri IPC.
 
 #![cfg_attr(
     all(not(debug_assertions), target_os = "windows"),
     windows_subsystem = "windows"
 )]
 
+mod server_proc;
 mod shell_channel;
+mod shutdown;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::Manager;
 
-use shell_channel::{Sidecar, SHUTDOWN_GRACE};
-
-struct ServerProc(Mutex<Option<Sidecar>>);
+use server_proc::{kill_server, quit, sidecar_alive, ServerProc};
+use shell_channel::Sidecar;
+use shutdown::Shutdown;
 
 const DEFAULT_PORT: u16 = 8000;
 
@@ -212,36 +214,6 @@ fn wait_for_health(timeout: Duration, port: u16) -> bool {
     false
 }
 
-/// True while the sidecar this shell spawned is still running. A healthy
-/// answer on the port only proves that SOMETHING answers; if our own child
-/// has already exited, that something is another process and must not get
-/// the launch URL (it carries the API token).
-fn sidecar_alive(app: &tauri::AppHandle) -> bool {
-    let Some(state) = app.try_state::<ServerProc>() else {
-        return false;
-    };
-    let Ok(mut guard) = state.0.lock() else {
-        return false;
-    };
-    guard.as_mut().is_some_and(Sidecar::is_alive)
-}
-
-/// Stop the sidecar: ask it to shut down over the shell channel, wait up to
-/// `SHUTDOWN_GRACE`, then kill it. The window is hidden first so the wait is
-/// not seen. Idempotent (the close event and the exit event both call it).
-fn kill_server(app: &tauri::AppHandle) {
-    let Some(state) = app.try_state::<ServerProc>() else {
-        return;
-    };
-    let sidecar = state.0.lock().ok().and_then(|mut guard| guard.take());
-    if let Some(sidecar) = sidecar {
-        if let Some(win) = app.get_webview_window(shell_channel::MAIN_LABEL) {
-            let _ = win.hide();
-        }
-        sidecar.stop(SHUTDOWN_GRACE);
-    }
-}
-
 /// Background auto-update (Rust-driven): check GitHub Releases for a newer
 /// SIGNED build; if one exists, ask the user, then download + install +
 /// restart. Any failure (offline, no update, bad/absent manifest) is silent
@@ -290,8 +262,12 @@ async fn check_for_update(app: tauri::AppHandle) {
 
 /// Bring the existing window to the foreground. Called when the user
 /// launches a second copy (single-instance short-circuits the new process
-/// before it can spawn a rival shell + sidecar).
+/// before it can spawn a rival shell + sidecar). Nothing to show once the
+/// server is being stopped: the window stays hidden until the app exits.
 fn focus_main_window(app: &tauri::AppHandle) {
+    if server_proc::stopping(app) {
+        return;
+    }
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize(); // restore if minimized to the taskbar
         let _ = win.show(); // reveal if hidden
@@ -322,7 +298,7 @@ fn main() {
             let child = spawn_server(&repo, port, &token)?;
             // Takes the child's pipes: dialogs are answered from here on.
             let sidecar = Sidecar::attach(app.handle().clone(), child);
-            app.manage(ServerProc(Mutex::new(Some(sidecar))));
+            app.manage(ServerProc(Shutdown::new(sidecar)));
 
             // The window is already showing the bundled splash. Wait for
             // the server off the UI thread, then navigate to the live app
@@ -367,8 +343,12 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                kill_server(window.app_handle());
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Held: the window is hidden and the app exits once the
+                // server has stopped, off this (the UI) thread. Destroying
+                // the window here would end the app before that.
+                api.prevent_close();
+                quit(window.app_handle());
             }
         })
         .build(tauri::generate_context!())

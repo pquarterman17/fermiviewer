@@ -227,46 +227,33 @@ fn a_server_that_ignores_the_request_is_killed() {
 
 /// The Rust channel against the real Python server over real pipes, with the
 /// dialog itself faked. Needs a Python that can import fermiviewer, so it is
-/// run by hand, from src-tauri:
+/// run by hand, from src-tauri (the path must be absolute: the server is
+/// started in the repo root):
 ///
-///   FV_TEST_PYTHON=../.venv/bin/python cargo test --locked -- --ignored real_sidecar
+///   FV_TEST_PYTHON="$PWD/../.venv/bin/python" cargo test --locked -- --ignored real_sidecar
 #[test]
 #[ignore = "needs a Python environment with fermiviewer; run by hand"]
 fn a_real_sidecar_is_served_and_stopped_gracefully() {
     use std::io::Read;
-    use std::process::{Command, Stdio};
+    use std::process::Command;
 
     let python = std::env::var("FV_TEST_PYTHON").expect("set FV_TEST_PYTHON");
     let port = crate::pick_free_port().expect("a free port");
     let token = "t".repeat(43);
-    let mut child = Command::new(python)
+    // Started and attached the way main.rs does it; only the dialog is faked.
+    let mut command = Command::new(python);
+    command
         .args(["-m", "fermiviewer"])
-        .args(crate::server_args(port, std::process::id()))
-        .env("FV_API_TOKEN", &token)
-        .current_dir(crate::repo_root())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("the server starts");
-    let stdin: Pipe = Arc::new(Mutex::new(child.stdin.take()));
-    let stdout = child.stdout.take().expect("piped stdout");
-    let (requests, queue) = channel();
-    std::thread::spawn(move || pump(BufReader::new(stdout), requests));
-    let replies = stdin.clone();
+        .current_dir(crate::repo_root());
+    let child = crate::start_server(command, port, &token).expect("the server starts");
     let picked = absolute("picked µ.fvp");
     let answer = picked.clone();
-    std::thread::spawn(move || {
-        serve(
-            queue,
-            |request| {
-                assert_eq!(
-                    (request.kind, request.title.as_str()),
-                    (Kind::Open, "Open Project")
-                );
-                Ok(Some(vec![answer.clone()]))
-            },
-            |line| write_pipe(&replies, line),
-        )
+    let sidecar = Sidecar::attach_with(child, move |request| {
+        assert_eq!(
+            (request.kind, request.title.as_str()),
+            (Kind::Open, "Open Project")
+        );
+        Ok(Some(vec![answer.clone()]))
     });
     assert!(crate::wait_for_health(Duration::from_secs(120), port));
 
@@ -286,7 +273,7 @@ fn a_real_sidecar_is_served_and_stopped_gracefully() {
     assert_eq!(json["paths"][0], picked.to_str().unwrap());
 
     let started = Instant::now();
-    Sidecar { child, stdin }.stop(SHUTDOWN_GRACE);
+    sidecar.stop(SHUTDOWN_GRACE);
     // It left by itself: a kill only happens once the whole grace has passed.
     assert!(
         started.elapsed() < SHUTDOWN_GRACE,
