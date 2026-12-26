@@ -25,16 +25,6 @@
 # / a newer zbus.
 
 [[IgnoredVulns]]
-id = "GHSA-wrw7-89jp-8q8g"
-ignoreUntil = 2027-02-26
-reason = "2026-11-28: glib 0.18.5 VariantStrIter unsoundness (alias RUSTSEC-2024-0429; osv-scanner groups them, so the GHSA id is the one it matches); Linux-only (gtk3 via tauri/muda), not in the Windows NSIS bundle; fix needs glib 0.20 which gtk 0.18 cannot take"
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2024-0370"
-ignoreUntil = 2027-02-26
-reason = "2026-11-28: proc-macro-error unmaintained; build-time proc-macro of glib-macros (gtk3), Linux-only, not in the Windows NSIS bundle and never runs at runtime"
-
-[[IgnoredVulns]]
 id = "RUSTSEC-2026-0371"
 ignoreUntil = 2027-02-26
 reason = "2026-11-28: zbus_names 4.3.2, no fixed release; Linux-only D-Bus via tauri-plugin-single-instance (zbus), not in the Windows NSIS bundle (single-instance uses a named mutex/window message on Windows)"
@@ -49,8 +39,8 @@ id = "RUSTSEC-2026-0372"
 ignoreUntil = 2027-02-26
 reason = "2026-11-28: zvariant_derive 5.12.0, no fixed release; Linux-only D-Bus stack (zbus), not in the Windows NSIS bundle"
 
-# --- Lockfile-only, not compiled --------------------------------------------
+# --- Python: affected code path not used --------------------------------------
 [[IgnoredVulns]]
-id = "RUSTSEC-2026-0543"
+id = "GHSA-rr9w-vmjp-9cg9"
 ignoreUntil = 2027-02-26
-reason = "2026-11-28: chrono 0.4.45, no fixed release; present in Cargo.lock only as an optional feature of serde_with that no enabled feature activates (`cargo tree -i chrono --target all` prints nothing), so it is not compiled into any target"
+reason = "2026-12-26: pillow 13.0.0 ImageMath integer division/modulo hardware exception, no fixed release; fermiviewer never imports PIL.ImageMath (image arithmetic is numpy in calc/stack.py). Bump pillow when a fix ships."
