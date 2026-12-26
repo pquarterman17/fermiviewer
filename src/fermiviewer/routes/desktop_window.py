@@ -22,6 +22,7 @@ nothing: there is no guard to arm, which is not a failure to report.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any, Protocol
 
@@ -34,6 +35,9 @@ from fermiviewer.shell_channel import ShellChannelError
 __all__ = ["PREFIX", "CloseControl", "router"]
 
 PREFIX = "/api/desktop/window"
+
+_log = logging.getLogger(__name__)
+_CHANNEL_CLOSED = "the desktop shell channel is closed"
 
 
 class CloseControl(Protocol):
@@ -69,8 +73,10 @@ def _tell(request: Request, send: Callable[[CloseControl], None]) -> dict[str, A
         return {"ok": False, "error": "no shell window", "supported": False}
     try:
         send(window)
-    except ShellChannelError as exc:
-        return {"ok": False, "error": str(exc)}
+    except ShellChannelError:
+        # a fixed text: the page needs only "not taken"; the cause is logged
+        _log.warning("the desktop shell did not take a close message", exc_info=True)
+        return {"ok": False, "error": _CHANNEL_CLOSED}
     return {"ok": True}
 
 
