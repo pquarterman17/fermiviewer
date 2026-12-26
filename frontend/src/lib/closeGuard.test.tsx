@@ -7,7 +7,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Loaded up front so the guard's lazy import of it resolves without a wait.
-import "../components/overlays/UnsavedCloseDialog";
+import * as unsavedCloseDialog from "../components/overlays/UnsavedCloseDialog";
 import { useViewer } from "../store/viewer";
 import { fakeShell, turn, until, type FakeShell } from "../test/fakeShell";
 import { attachShell, detachShell } from "../test/nativeShell";
@@ -297,6 +297,24 @@ describe("the three answers", () => {
     await until(() => expect(shell.guard.phase).toBe("armed"));
     expect(shell.closed).toEqual([]);
     expect(useViewer.getState().status).toBe("Not saved: another file dialog is already open");
+  });
+
+  it("a question that cannot be shown keeps the window open and says why", async () => {
+    // e.g. the dialog's chunk would not load
+    vi.spyOn(unsavedCloseDialog, "openUnsavedCloseDialog").mockImplementation(() => {
+      throw new Error("chunk failed to load");
+    });
+    openImage();
+    act(() => void shell.press());
+    // the shell is told to keep the window, not left holding the request
+    await until(() => expect(shell.guard.phase).toBe("armed"));
+    expect(shell.closed).toEqual([]);
+    expect(question()).toBeNull();
+    expect(useViewer.getState().status).toBe("Could not ask about unsaved work: chunk failed to load");
+    // and the next close is asked about as usual
+    vi.restoreAllMocks();
+    await act(turn);
+    await pressAndAsk();
   });
 
   it("after a save, a change is asked about and no change is not", async () => {

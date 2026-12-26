@@ -104,6 +104,15 @@ describe("hasUnsavedWork", () => {
     expect(unsaved()).toBe(false);
   });
 
+  it("counts a placeholder that appears beside saved images as a change", () => {
+    state().ingest([meta("a")]);
+    save();
+    useViewer.setState({ unavailable: { gone: { id: "gone", name: "gone.tif", rel: null, source: null, size_bytes: null } } });
+    expect(unsaved()).toBe(true);
+    useViewer.setState({ unavailable: {} });
+    expect(unsaved()).toBe(false);
+  });
+
   it("is not set off by looking around: active image, pan and zoom, selection", () => {
     state().ingest([meta("a"), meta("b")]);
     save();
