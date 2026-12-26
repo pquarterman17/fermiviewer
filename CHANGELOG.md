@@ -53,8 +53,10 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 - Installing an update from the "Update available" prompt (Windows) now
   asks the local server to shut down first, like closing the window does.
   Before, the app exited from inside the updater and the server was left to
-  notice, while the installer was already starting. Checked by compiling for
-  Windows only; not yet run in a packaged build.
+  notice, while the installer was already starting. If the installer then
+  fails to start, the app restarts (before, it stayed open; it would now be
+  left hidden with no server) and offers the update again. Checked by
+  compiling for Windows only; not yet run in a packaged build.
 - Under the desktop shell the local server's access log goes to stderr (its
   stdout is the shell's private pipe), so `cargo tauri dev` still shows the
   requests.

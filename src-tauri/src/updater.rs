@@ -73,14 +73,16 @@ pub async fn check_for_update(app: tauri::AppHandle) {
     let restart = app.clone();
     close_flow::request_install(&app, move || {
         let installed = update.install(&bytes).is_ok();
-        // Reached only if the installer did not take over. As before, a
-        // failed install leaves the app running; a successful one that did
-        // not exit by itself restarts (the server is stopped first).
-        if installed {
-            if !hook_ran.load(Ordering::SeqCst) {
-                kill_server(&restart);
-            }
-            restart.restart();
+        // Reached only if the installer did not take over. The plugin runs
+        // the hook (windows hidden, server stopped) BEFORE it starts the
+        // installer, so a failed start leaves a process with no window and no
+        // server, which a second launch cannot bring back. The close was
+        // approved and the guard has let go (`Closing` is terminal): start
+        // over whatever happened, with the server stopped first. The next
+        // launch offers the update again.
+        if !installed || !hook_ran.load(Ordering::SeqCst) {
+            kill_server(&restart);
         }
+        restart.restart();
     });
 }

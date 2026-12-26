@@ -35,6 +35,26 @@ def test_the_updater_stops_the_server_before_the_installer_takes_over() -> None:
     assert "app.updater()" not in code
 
 
+def test_a_failed_update_install_starts_the_app_over() -> None:
+    """The plugin runs the hook (windows hidden, server stopped) and THEN
+    starts the installer; if that start fails, ``install`` returns an error to
+    a process with no window and no server, which a second launch cannot
+    bring back (single-instance focuses nothing while stopping). So the app
+    starts over whatever ``install`` returned, as quantized's does."""
+    code = _code("updater.rs")
+    closure = re.search(r"request_install\(&app, move \|\| \{(.*?)\n    \}\);", code, re.S)
+    assert closure, "updater.rs no longer installs where this looks"
+    body = closure.group(1)
+    # the restart is the closure's own last statement, under no condition
+    assert re.search(r"\n        restart\.restart\(\);\s*$", body), body
+    # and the server is stopped first unless the hook already did it
+    stop = re.search(r"if (.*?) \{\s*kill_server\(&restart\);\s*\}", body, re.S)
+    assert stop, body
+    assert "!installed" in stop.group(1)
+    assert "hook_ran" in stop.group(1)
+    assert body.index("kill_server(&restart)") < body.rindex("restart.restart()")
+
+
 def test_the_exit_event_and_the_window_close_stop_the_server() -> None:
     code = _code("main.rs")
     exit_arm = re.search(r"RunEvent::Exit\) \{(.*?)\}", code, re.S)

@@ -460,8 +460,9 @@ open and the status bar says why.
   back. The routes answer 404, or `{"ok": false, "supported": false}` under
   pywebview, and the page stays silent. The preference does nothing there.
 - `FV_NATIVE_BRIDGE=0`: the routes are 404 and the guard is never armed.
-- After a failed update install the guard stays off until the app is
-  restarted (the shell had already approved the close).
+- An update install that fails after the close was approved: the app starts
+  over (the window is already hidden and the server stopped by then, and the
+  guard has let go), and the next launch offers the update again.
 
 ### Not verified on real hardware
 
