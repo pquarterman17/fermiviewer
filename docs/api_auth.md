@@ -1,10 +1,11 @@
-# Local API token, CSP and body limits
+# Local API token, CSP, body limits and native file dialogs
 
 The FermiViewer server listens on loopback only. Loopback alone does not keep
 other callers out: any local process, or any other user on a shared machine,
 could call `/api/*` (for example `/api/session/open` on a file in the server
 user's home). Host and Origin checks stop browsers only. Three protections
-close the gap. They live in `src/fermiviewer/auth.py`, `web_guard.py` and
+close the gap (sections 1 to 3). Section 4 describes the one route that asks
+the desktop shell for something: a native file dialog. They live in `src/fermiviewer/auth.py`, `web_guard.py` and
 `body_limit.py` (ported from the sibling quantized app).
 
 ## 1. API token
@@ -219,3 +220,143 @@ read; a chunked body is counted and refused once it passes the cap. Both
 return `413 {"detail": "request body too large (limit N bytes)"}` with
 `Connection: close`. Unauthenticated requests are refused first, by the token
 check, so their size never matters.
+
+## 4. Native file dialogs (desktop shells)
+
+In a browser tab the page cannot learn a filesystem path from a file picker,
+so Save Project, Export Project Bundle, Open Project, Locate Data Folder,
+folder import and the watch folder ask for a typed path. Inside a desktop
+shell the same commands show the operating system's own file dialog. The
+design is ported from the sibling quantized app's native bridge, cut down to
+what FermiViewer needs.
+
+```
+page --POST /api/desktop/dialog {kind} (token cookie + own Origin)--> sidecar
+                                                                        | stdout pipe
+                                      {"id":7,"op":"dialog","kind":...} v
+                                                Tauri shell (Rust): native dialog,
+                                                a person picks or cancels
+                                                                        | stdin pipe
+page <-- {"paths": [...]} or {"paths": null} <-- {"id":7,"paths":...} <-+
+```
+
+**The page gets no Tauri IPC.** `src-tauri/tauri.conf.json` has no
+capabilities, no `remote` URLs and no `withGlobalTauri`
+(`tests/test_tauri_no_remote_ipc.py` fails if that changes). The page only
+talks to its own server; the server talks to the shell over the sidecar's
+anonymous stdin/stdout pipes, which no other process holds.
+
+### The shell channel
+
+The shell starts the sidecar with the hidden flag `--shell-channel stdio`
+(`src-tauri/src/main.rs`, `server_args`). The wire protocol is one JSON object
+per line; it is written out in the docstring of
+`src/fermiviewer/shell_channel.py`, and both sides are tested against
+`tests/fixtures/shell_channel_protocol.jsonl`.
+
+- **stdout is the protocol, and nothing else.** Before the server is imported,
+  the entry points (`python -m fermiviewer`, the frozen `fv-server`) duplicate
+  fds 0 and 1 to private, non-inheritable descriptors and point 0 and 1 at the
+  null device (`shell_channel.claim_stdio`; on Windows the Win32 standard
+  handles are moved too). The startup banner, a stray `print`, a C extension
+  and any child process therefore write to nowhere. The launch URL and the
+  token are never printed in this mode. stderr is untouched (uvicorn logs,
+  redacted as always).
+- **The shell can stop the server.** `{"op":"shutdown"}` or end of file on the
+  pipe requests the ordinary graceful shutdown; if that has not finished in
+  5 s the process exits anyway (`shell_server.EXIT_GRACE_S`). A shell that
+  crashes closes its pipes, so this also ends an orphaned sidecar at once;
+  `--parent-pid` stays as the backstop. On close, the shell hides the window,
+  sends `shutdown`, waits up to 3 s, then kills the process
+  (`shell_channel.rs`, `Sidecar::stop`).
+- **The shell never logs a line it reads**: they carry file paths.
+
+### The route
+
+`POST /api/desktop/dialog` (`routes/desktop_dialog.py`) takes
+`{"kind": ..., "directory"?: ..., "filename"?: ...}` and answers
+`{"paths": [...]}`, or `{"paths": null}` when the person cancelled.
+
+| `kind` | Dialog | Fixed server-side |
+|---|---|---|
+| `open-project` | open one file | title, filters `.fvp`, legacy `.json`, all files |
+| `save-project` | save | title, filter `.fvp` |
+| `export-bundle` | save | title, filter `.fvp` |
+| `pick-folder` | choose a folder | title |
+| `open-files` | open several files | title, filters from the parser registry |
+
+The page may only suggest a start folder (dropped unless it exists) and, for
+the save kinds, a file name (reduced to its last component). It cannot set a
+title or a filter, and unknown fields are a 422.
+
+| Request | Answer |
+|---|---|
+| no shell attached (a browser launch, or `FV_NATIVE_BRIDGE=0`) | 404, whatever the body |
+| no API token | 401 (the general guard) |
+| `Origin` missing, another local port, the Tauri splash origin, any other site | 403 |
+| `GET` | refused (there is no GET route) |
+| a second dialog while one is open | 409 |
+| the dialog failed, or the shell went away | 502 (never a made-up path, never a cancel) |
+
+The Origin rule is stricter than the general guard, which lets a request with
+no Origin through: here the header must be present and name the server's own
+origin on the port the request arrived on (`security.is_own_origin`). A
+process that knows the token but is not the page (no Origin) is refused.
+
+A dialog has no timeout: it stays open as long as the person leaves it. It
+runs on its own thread, so the event loop and the worker pool stay free. If
+the HTTP request goes away first, the dialog is still on screen; the
+one-at-a-time lock is released only when it really closes, and the result is
+dropped.
+
+**What the route does not change.** The chosen path is handed back to the
+page, and the page passes it to the routes that already take a path
+(`/api/project/save`, `/api/project/load`, `/api/project/relocate`,
+`/api/session/open`, `/api/session/open-folder`, `/api/watch/start`). Those
+keep their own checks (`io/user_paths.py`, `FV_DATA_ROOTS`). FermiViewer has
+no consent-grant system: a page that can call the API could already name any
+path the policy allows, so the dialog is a convenience, not a permission. A
+dialog by itself reads and writes nothing.
+
+### How the page knows
+
+The index response sets a readable, non-secret cookie when dialogs are
+attached, and clears a stale one when they are not:
+
+```
+fv_shell_<port>=tauri; SameSite=Strict; Path=/
+```
+
+It is not `HttpOnly` on purpose: `frontend/src/lib/nativeShell.ts` reads it
+synchronously to choose between the native dialog and the typed path. It
+grants nothing; the route is still token- and Origin-checked. With the cookie
+present, a cancelled dialog does nothing and no typed-path prompt follows; a
+dialog that cannot be shown is reported in the status bar, again with no
+fallback prompt. File ▸ Open… and "Browse elsewhere…" also use the native
+dialog there and open the chosen files by path (read in place, so a light
+project can reference them) instead of uploading them.
+
+### `fv --desktop` (pywebview)
+
+The pywebview window serves the same route with its own
+`create_file_dialog` (`desktop_pywebview.py`); the cookie value is
+`pywebview`. There is no pipe in this mode.
+
+### Off switch
+
+`FV_NATIVE_BRIDGE=0` in the environment of the app (installed or
+`fv --desktop`) attaches no dialogs: the route is 404, the cookie is not set
+(a stale one is cleared), and every command asks for a typed path as in a
+browser tab. The shell channel still stops the sidecar.
+
+### Not verified on real hardware
+
+Automated tests cover the protocol, the route, the stdio claim in a real
+subprocess, the Rust parse/encode and filter code, and the Rust channel
+against the real Python server with the dialog function faked. No real Tauri
+window and no real pywebview window was driven. Open questions for a packaged
+build: dialog parenting and filters per OS, the frozen sidecar's pipes on
+Windows (also smoke-tested in `release.yml`), and how long WebView2 / WKWebView
+/ WebKitGTK let the dialog request stay open (quantized measured 330 s in
+headless Chromium; WebKit may cut it at 60 s, which would surface as a status
+message while the dialog is still on screen).

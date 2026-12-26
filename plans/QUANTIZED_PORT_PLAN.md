@@ -284,3 +284,29 @@ All on branch `claude/nice-heisenberg-v44guk`, 2026-11-28. Each item has a test 
 | 22 | Dropped (G7) | |
 
 **Follow-ups (fixed 2026-11-28):** the sidecar now takes `--parent-pid` and exits when the shell dies, so an orphan no longer holds port 8000; the token is no longer printed to stdout (CodeQL alert). CodeQL default setup is already enabled, so no `codeql.yml` is needed.
+
+---
+
+# Round 3
+
+## Native file dialogs (quantized #2023, #2035) — code complete, owner acceptance owed
+
+Design and threat notes: `docs/api_auth.md` section 4. Exercised so far: unit
+tests, a real-subprocess sidecar test with the test as the shell, the Rust
+channel against the real Python server with the dialog faked. Not exercised:
+a real Tauri or pywebview window, any Windows or macOS run.
+
+**Owner acceptance, packaged Windows build (upgrade in place):**
+
+1. File ▸ Save Project…: a Save dialog titled "Save Project", filter `.fvp`. Save to a path with spaces and non-English characters; the file is written.
+2. File ▸ Export Project Bundle…, File ▸ Open Project… (open the file from step 1), Locate Data Folder… (after moving a data folder), from the File menu and from the library's "Locate folder…" button.
+3. File ▸ Open… (Ctrl+O): pick files on another drive and on a network share; they open, appear in Recent Images, and a light project saved afterwards reopens them.
+4. Batch dialog ▸ Watch folder ▸ "Browse…" fills the folder field.
+5. Cancel every one of those dialogs: nothing happens, no typed-path prompt and no second picker follows.
+6. Leave a dialog open five minutes, then choose. If the status bar reports a failure while the dialog is still up, the webview cut the request; report it.
+7. The dialog sits on top of the main window and blocks it; a second command while it is open reports "another file dialog is already open".
+8. Close the window: it disappears at once and `fv-server.exe` is gone from Task Manager within about 3 s. End `FermiViewer.exe` in Task Manager: `fv-server.exe` disappears too.
+9. With port 8000 already in use, repeat 1 and 3.
+10. Set `FV_NATIVE_BRIDGE=0` and relaunch: the commands ask for a typed path again.
+11. `fv --desktop` (separately, any OS): repeat 1, 3 and 5.
+

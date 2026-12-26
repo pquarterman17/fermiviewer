@@ -73,6 +73,29 @@ $env:FV_DATA_ROOTS = "D:\instrument-data;E:\corpus"; fv
 Any request naming a path outside those roots is a 422. Containment is
 per path component, so a root of `/data` does not admit `/database`.
 
+### Desktop shells and native file dialogs
+
+In the installed app the page still has no access to the shell: the Tauri
+configuration grants it no IPC (`tests/test_tauri_no_remote_ipc.py`). Native
+file dialogs go through the local server instead. The page asks
+`POST /api/desktop/dialog` for a dialog of a fixed kind; the server asks the
+shell over the sidecar's private stdin/stdout pipes; a person answers. The
+route needs the API token and an `Origin` equal to the server's own (a missing
+Origin is refused), exists only while a shell is attached, and shows one
+dialog at a time. Details: [docs/api_auth.md](docs/api_auth.md), section 4.
+
+| Attacker | Result |
+|---|---|
+| Script injected into the page | Can open a dialog (a person must still pick). Gains no path access it did not have: the path-taking routes already accept paths from the page, under the policy above |
+| Another web page, DNS rebinding | Refused by the Host and Origin checks; no token cookie |
+| Another local port or app | Foreign Origin: 403 |
+| A local process holding the token | No Origin: 403 on the dialog route. (It could already call the other routes; the token is the boundary there) |
+| Another OS user | No token, and cannot reach the anonymous pipes |
+| Same-user process injection | Out of scope, as above |
+
+`FV_NATIVE_BRIDGE=0` turns the dialogs off; paths are then typed, as in a
+browser tab.
+
 ## Supported Versions
 
 This project tracks the latest commit on `main`. Fixes land against the most
