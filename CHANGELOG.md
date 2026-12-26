@@ -28,6 +28,20 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   the shell over a private pipe (`docs/api_auth.md`, section 4). Ported from
   quantized. Not yet run in a packaged Windows build. If the page is told of
   a shell that is not there, it falls back to the typed path.
+- **Ask before closing with unsaved work (installed app, opt-in).** A new
+  preference, Preferences ▸ Tools & Layout ▸ "Ask before closing with unsaved
+  work", off by default. Off, closing behaves exactly as before. On, closing
+  the window, quitting from the macOS menu or installing an update asks
+  Save Project… / Don't save / Cancel when images are open and the session
+  has changed since it was last saved or opened as a project (images opened
+  and never saved as a project count). Save Project… opens the system save
+  dialog and then closes; if you cancel it or the save fails, the app stays
+  open. Looking around (switching images, zoom, pan) is not a change. If the
+  page does not respond within 3 s, the app itself asks "not responding,
+  close anyway?", so the question can never stop you closing. Does nothing in
+  a browser tab or in `fv --desktop`. The page still has no access to the
+  shell (`docs/api_auth.md`, section 5). Ported from quantized. Not yet run
+  in a packaged build.
 
 ### Changed
 - Closing the desktop app now asks the local server to shut down and waits up

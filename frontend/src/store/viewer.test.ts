@@ -10,6 +10,7 @@ import {
 import type { ImageMeta } from "../lib/api";
 import type { ImageGroup } from "../lib/groups";
 import { regionRows } from "../lib/regionTable";
+import { hasUnsavedWork, resetSavedWork } from "../lib/unsavedWork";
 import { useBrowseScale } from "./browseScale";
 import { useAfmForce } from "./afmForce";
 import type { Measure } from "./viewerTypes";
@@ -532,6 +533,18 @@ describe("named workspaces (WS4b)", () => {
     const s = useViewer.getState();
     expect(s.currentWorkspace).toEqual({ slug: "my-study", name: "My Study" });
     expect(s.status).toContain("My Study");
+  });
+
+  it("saving or loading a named workspace leaves no unsaved work", async () => {
+    resetSavedWork();
+    useViewer.getState().ingest([meta("a")]);
+    expect(hasUnsavedWork(useViewer.getState())).toBe(true);
+    await useViewer.getState().saveWorkspaceNamed("My Study");
+    expect(hasUnsavedWork(useViewer.getState())).toBe(false);
+    useViewer.getState().ingest([meta("b")]);
+    expect(hasUnsavedWork(useViewer.getState())).toBe(true);
+    await useViewer.getState().loadWorkspaceNamed("study");
+    expect(hasUnsavedWork(useViewer.getState())).toBe(false);
   });
 
   it("loadWorkspaceNamed replaces the session and tags it", async () => {

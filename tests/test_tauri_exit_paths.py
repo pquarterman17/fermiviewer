@@ -41,3 +41,38 @@ def test_the_exit_event_and_the_window_close_stop_the_server() -> None:
     assert exit_arm and "kill_server(app)" in exit_arm.group(1)
     assert "api.prevent_close();" in code
     assert "mod updater;" in code
+
+
+def test_a_window_close_goes_through_the_close_guard() -> None:
+    code = _code("main.rs")
+    close = re.search(
+        r"WindowEvent::CloseRequested \{ api, \.\. \} = event \{(.*?)\n            \}", code, re.S
+    )
+    assert close, "main.rs no longer handles CloseRequested where this looks"
+    body = close.group(1)
+    # held first, then the guard decides: unarmed it approves at once
+    assert body.index("api.prevent_close();") < body.index("close_flow::request(")
+    assert "close_flow::shut_down(" in body
+    # the guard exists before the sidecar can report to it, and a page that
+    # is replaced takes its guard with it
+    assert code.index("app.manage(CloseGuard::default())") < code.index("Sidecar::attach(")
+    assert "Event::PageGone" in code
+
+
+def test_the_shell_and_the_page_agree_on_the_close_request_event() -> None:
+    """The shell asks the page with a DOM event; the name and the field are
+    the only things the two sides share outside the HTTP routes."""
+    frontend = SRC.parents[1] / "frontend" / "src"
+    page = (frontend / "lib" / "closeGuard.ts").read_text(encoding="utf-8")
+    name = re.search(r'export const CLOSE_REQUESTED = "([^"]+)";', page)
+    assert name, "closeGuard.ts no longer names the event where this looks"
+    script = re.search(r'format!\(\s*"([^"]+)"\s*\)', _code("close_flow.rs"))
+    assert script, "close_flow.rs no longer formats the script where this looks"
+    # as written in the Rust format string, braces doubled
+    want = "window.dispatchEvent(new CustomEvent('NAME',{{detail:{{seq:{seq}}}}}))"
+    want = want.replace("NAME", name.group(1))
+    assert script.group(1) == want
+    assert "detail?.seq" in page
+    # the model shell the page's tests run against dispatches the same event
+    fake = (frontend / "test" / "fakeShell.ts").read_text(encoding="utf-8")
+    assert f'new CustomEvent("{name.group(1)}"' in fake

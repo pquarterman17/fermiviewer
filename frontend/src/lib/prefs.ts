@@ -46,6 +46,12 @@ export interface Prefs {
   showToolbarLabels: boolean;
   /** Pixel-inspector grid dimension, odd. */
   inspectorGrid: number;
+  /** Installed desktop app only: closing the window (or installing an
+   *  update) while the session holds work not saved as a project asks
+   *  Save Project… / Don't save / Cancel first. Off by default: closing
+   *  never asks. Read by lib/closeGuard.ts; lib/unsavedWork.ts says what
+   *  counts as unsaved. */
+  confirmUnsavedClose: boolean;
 
   // ── Measurement & Overlays ──
   overlayColor: string;
@@ -119,6 +125,7 @@ export const DEFAULTS: Prefs = {
   keepToolArmed: false,
   showToolbarLabels: false,
   inspectorGrid: 7,
+  confirmUnsavedClose: false,
   overlayColor: "#ffffff",
   overlaySize: "L",
   overlayLineWidth: 2.5,

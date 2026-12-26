@@ -15,9 +15,7 @@ import { create } from "zustand";
 
 import {
   forceMetas,
-  loadWorkspaceNamed as apiLoadWorkspaceNamed,
   openSession,
-  saveWorkspaceNamed as apiSaveWorkspaceNamed,
   uploadFiles,
   type OpenedMeta,
 } from "../lib/api";
@@ -34,15 +32,12 @@ import { createRegionActions } from "./viewerRegionActions";
 import type { ViewerState } from "./viewerState";
 import { applyUndoEntry } from "./viewerUndo";
 import {
-  clientState,
   ingestImages,
   initialTheme,
   loadJson,
   nextHistoryId,
   OVERLAY_KEY,
   pref,
-  restoreBrowseScale,
-  sessionSlice,
   VIEWS_KEY,
   writePref,
 } from "./viewerSession";
@@ -242,35 +237,10 @@ export const useViewer = create<ViewerState>((set, get) => ({
     return e;
   },
 
-  // Save Project / Export Project Bundle / Open Project… / Locate folder…
+  // Save Project / Export Project Bundle / Open Project… / Locate folder…,
+  // and the named-workspace save and load
   ...createProjectActions(set, get),
   ...createRegionActions(set, get),
-
-  saveWorkspaceNamed: async (name) => {
-    const r = await apiSaveWorkspaceNamed(name, clientState(get()));
-    set({
-      currentWorkspace: { slug: r.slug, name: r.name },
-      status: `saved workspace “${r.name}” · ${r.n_images} images`,
-    });
-  },
-
-  loadWorkspaceNamed: async (slug) => {
-    const r = await apiLoadWorkspaceNamed(slug);
-    useAfmForce.getState().reset();
-    // a workspace is a light-mode project, so its sources can be missing too
-    const missing = r.unavailable.length
-      ? ` · ${r.unavailable.length} unavailable — File ▸ Locate Data Folder…`
-      : "";
-    restoreBrowseScale(r.client_state);
-    set({
-      ...sessionSlice(r, get().overlay),
-      currentWorkspace: { slug, name: r.name },
-      currentProject: r.project.path
-        ? { path: r.project.path, name: r.project.name }
-        : null,
-      status: `opened workspace “${r.name}” · ${r.images.length} images${missing}`,
-    });
-  },
 
   setActive: (id) =>
     set({ activeId: id, selected: [id], selectedMeasure: null }),
