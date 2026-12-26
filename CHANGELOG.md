@@ -22,9 +22,10 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Release workflow: `latest.json` is now published when one installer build
-  fails or never starts (for example macOS), so the Windows update check keeps
-  working for that release. It is still not published without the Windows
-  installer and its signature, and `SHA256SUMS` waits for it.
+  fails (for example macOS), so the Windows update check keeps working for
+  that release. It is still not published without the Windows installer and
+  its signature, while a build is still queued, after a cancelled run, or on a
+  PyPI-only dispatch; `SHA256SUMS` waits for it.
 
 ## [0.12.2] - 2026-12-06
 

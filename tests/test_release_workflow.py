@@ -50,6 +50,18 @@ def test_one_failed_installer_does_not_skip_the_update_file() -> None:
     assert TAG_GATE in manifest["if"]
 
 
+def test_a_pypi_only_dispatch_does_not_republish_the_update_file() -> None:
+    jobs = _jobs()
+    # a `publish_pypi` dispatch skips the installers (it means "PyPI only")...
+    assert jobs["installers"]["if"] == "${{ !inputs.publish_pypi }}"
+    # ...and a status function drops the implicit skip-when-a-need-was-skipped,
+    # so from a tag ref the manifest job would re-upload latest.json (new
+    # pub_date) and SHA256SUMS, or go red on a tag without a Windows installer
+    assert "needs.installers.result != 'skipped'" in jobs["updater-manifest"]["if"]
+    # checksums follows through its explicit need for the manifest's success
+    assert "needs.updater-manifest.result == 'success'" in jobs["checksums"]["if"]
+
+
 def test_checksums_wait_for_the_update_file() -> None:
     checksums = _jobs()["checksums"]
     assert "updater-manifest" in _needs(checksums)
