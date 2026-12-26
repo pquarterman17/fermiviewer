@@ -285,6 +285,12 @@ export default function PrefsWindow() {
                 <Row label="Pixel-inspector grid" hint="odd N for the N×N value grid">
                   <Num value={p.inspectorGrid} min={3} max={15} step={2} onChange={(v) => set("inspectorGrid", v)} />
                 </Row>
+                <Row
+                  label="Ask before closing with unsaved work"
+                  hint="desktop app only: closing with images open that were not saved as a project since they last changed asks Save Project… / Don't save / Cancel"
+                >
+                  <Toggle checked={p.confirmUnsavedClose} onChange={(v) => set("confirmUnsavedClose", v)} />
+                </Row>
                 <Row label="Fixed-zoom size (px)" hint="default W × H for the fixed-size zoom tool">
                   <Num value={p.fixedZoomW} min={1} max={8192} step={1} onChange={(v) => set("fixedZoomW", v)} />
                   <span className="fvd-prefs-dash">×</span>

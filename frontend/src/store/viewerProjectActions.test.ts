@@ -15,6 +15,7 @@ import {
   type ProjectLoadResponse,
   type RelocateResponse,
 } from "../lib/api";
+import { hasUnsavedWork, resetSavedWork } from "../lib/unsavedWork";
 import { useBrowseScale } from "./browseScale";
 import { useAfmForce } from "./afmForce";
 import { useViewer } from "./viewer";
@@ -268,6 +269,63 @@ describe("saveProject", () => {
       hiddenSetIds: ["set-1"],
       hiddenRegionKeys: [],
     });
+  });
+});
+
+describe("what a save or an open leaves unsaved (lib/unsavedWork.ts)", () => {
+  const SAVED = {
+    path: "/p/study.fvp",
+    payload_mode: "light" as const,
+    n_images: 1,
+    n_unavailable: 0,
+    n_results: 0,
+    n_region_sets: 0,
+    dropped_samples: 0,
+    dropped_measures: 0,
+  };
+  const unsaved = () => hasUnsavedWork(useViewer.getState());
+  const measure = () =>
+    useViewer.getState().addMeasure("a", { kind: "distance", pts: [[0, 0], [1, 1]] } as never);
+
+  beforeEach(() => resetSavedWork());
+
+  it.each(["light", "bundle"] as const)("a %s save leaves nothing unsaved", async (mode) => {
+    vi.mocked(apiSaveProject).mockResolvedValue(SAVED);
+    useViewer.getState().ingest([meta("a")]);
+    measure();
+    expect(unsaved()).toBe(true);
+    await useViewer.getState().saveProject("/p/study", mode);
+    expect(unsaved()).toBe(false);
+    measure();
+    expect(unsaved()).toBe(true);
+  });
+
+  it("a save that fails leaves the work unsaved", async () => {
+    vi.mocked(apiSaveProject).mockRejectedValue(new Error("disk full"));
+    useViewer.getState().ingest([meta("a")]);
+    await expect(useViewer.getState().saveProject("/p/study")).rejects.toThrow("disk full");
+    expect(unsaved()).toBe(true);
+  });
+
+  it("an edit made while the save was on its way is still unsaved", async () => {
+    let finish!: (r: typeof SAVED) => void;
+    vi.mocked(apiSaveProject).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    useViewer.getState().ingest([meta("a")]);
+    const saving = useViewer.getState().saveProject("/p/study");
+    measure(); // not in what was sent
+    finish(SAVED);
+    await saving;
+    expect(unsaved()).toBe(true);
+  });
+
+  it("an opened project has nothing unsaved until it is changed", async () => {
+    vi.mocked(apiOpenProject).mockResolvedValue(PARTIAL_LOAD);
+    await useViewer.getState().openProject("/p/study.fvp");
+    expect(unsaved()).toBe(false);
+    useViewer.getState().setActive("here"); // looking is not work
+    expect(unsaved()).toBe(false);
+    useViewer.getState().addMeasure("here", { kind: "distance", pts: [[0, 0], [1, 1]] } as never);
+    expect(unsaved()).toBe(true);
   });
 });
 

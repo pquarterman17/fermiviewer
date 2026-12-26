@@ -25,6 +25,7 @@ import { useAppActions } from "./hooks/useAppCommands";
 import { useAppHotkeys } from "./hooks/useAppHotkeys";
 import { useCubeAutoExplore } from "./hooks/useCubeAutoExplore";
 import { devSampleFiles, launchDir, listImages } from "./lib/api";
+import { installCloseGuard } from "./lib/closeGuard";
 import { installErrLog } from "./lib/errlog";
 import { droppedDirectoryEntries, importDroppedFolders } from "./lib/folderDrop";
 import { pruneStoredViews } from "./store/pruneViews";
@@ -86,6 +87,10 @@ export default function App() {
       })
       .catch(() => undefined);
   }, []);
+
+  // The desktop app's opt-in "Ask before closing with unsaved work": a no-op
+  // in a browser tab, and nothing is armed while the preference is off.
+  useEffect(() => installCloseGuard(), []);
 
   // launch-folder context: when started from a folder of images
   // (`fermiviewer <dir>` / the launch cwd), the Open dialog defaults

@@ -13,6 +13,7 @@ import { undoLabel, useViewer } from "../../../store/viewer";
 import type { Entry, MenuCtx } from "./menuTypes";
 import { num } from "./menuTypes";
 import { safeDownloadName } from "../../../lib/downloadName";
+import { LOCATE_PROMPT, withChosenPath } from "../../../lib/nativeShell";
 
 function recentPaths(): string[] {
   try {
@@ -58,51 +59,50 @@ export function recentImagesEntry(store: MenuCtx["store"]): Entry {
  *  Locate Data Folder… stays in the menu (not only in the library's
  *  unavailable block) because it is repeatable: different samples may have
  *  moved to different folders, so it is invoked once per folder, and it must
- *  be reachable without hunting for a card. */
+ *  be reachable without hunting for a card.
+ *
+ *  Each asks for its path through `withChosenPath`: a native file dialog in
+ *  the installed app / `fv --desktop`, a typed path in a browser tab. */
 function projectEntries(store: MenuCtx["store"]): Entry[] {
   const missing = Object.keys(store.unavailable).length;
   const nothingToSave = store.order.length === 0 && missing === 0;
+  const report = (e: Error) => store.setStatus(e.message);
   return [
     { kind: "sep" },
     {
       label: "Save Project…",
       disabled: nothingToSave,
       disabledReason: "Open an image first",
-      action: () => {
-        const p = window.prompt("Save project to path (.fvp):");
-        if (p) {
-          store
-            .saveProject(p, "light")
-            .catch((e: Error) => store.setStatus(e.message));
-        }
-      },
+      action: () =>
+        withChosenPath(
+          "save-project",
+          "Save project to path (.fvp):",
+          (p) => void store.saveProject(p, "light").catch(report),
+          report,
+        ),
     },
     {
       label: "Export Project Bundle…",
       disabled: nothingToSave,
       disabledReason: "Open an image first",
-      action: () => {
-        const p = window.prompt(
+      action: () =>
+        withChosenPath(
+          "export-bundle",
           "Export a self-contained project bundle to path (.fvp) — " +
             "embeds every image, so it needs no source folders:",
-        );
-        if (p) {
-          store
-            .saveProject(p, "bundle")
-            .catch((e: Error) => store.setStatus(e.message));
-        }
-      },
+          (p) => void store.saveProject(p, "bundle").catch(report),
+          report,
+        ),
     },
     {
       label: "Open Project…",
-      action: () => {
-        const p = window.prompt("Open project from path (.fvp):");
-        if (p) {
-          store
-            .openProject(p)
-            .catch((e: Error) => store.setStatus(e.message));
-        }
-      },
+      action: () =>
+        withChosenPath(
+          "open-project",
+          "Open project from path (.fvp):",
+          (p) => void store.openProject(p).catch(report),
+          report,
+        ),
     },
     {
       label: missing
@@ -110,17 +110,13 @@ function projectEntries(store: MenuCtx["store"]): Entry[] {
         : "Locate Data Folder…",
       disabled: missing === 0,
       disabledReason: "No images are missing their data",
-      action: () => {
-        const root = window.prompt(
-          "Folder the missing images are in now (every image under it is " +
-            "re-linked; repeat for samples that moved elsewhere):",
-        );
-        if (root) {
-          store
-            .locateData(root)
-            .catch((e: Error) => store.setStatus(e.message));
-        }
-      },
+      action: () =>
+        withChosenPath(
+          "pick-folder",
+          LOCATE_PROMPT,
+          (root) => void store.locateData(root).catch(report),
+          report,
+        ),
     },
     { kind: "sep" },
   ];

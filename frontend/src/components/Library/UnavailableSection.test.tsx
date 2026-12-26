@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useViewer } from "../../store/viewer";
+import { attachShell, detachShell, fakeDialogRoute } from "../../test/nativeShell";
 import UnavailableSection from "./UnavailableSection";
 
 const initialState = useViewer.getState();
@@ -11,6 +12,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  detachShell();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -77,5 +80,43 @@ describe("UnavailableSection", () => {
     render(<UnavailableSection />);
     fireEvent.click(screen.getByRole("button", { name: /Locate folder/ }));
     expect(locateData).not.toHaveBeenCalled();
+  });
+
+  it("picks the folder with the native dialog inside a desktop shell", async () => {
+    attachShell();
+    const route = fakeDialogRoute(() => ["/moved/sampleA"]);
+    const prompt = vi.spyOn(window, "prompt");
+    const locateData = vi.fn(() => Promise.resolve());
+    useViewer.setState({
+      locateData,
+      unavailable: {
+        a: { id: "a", name: "a.tif", rel: "a.tif", source: null, size_bytes: 1 },
+      },
+    });
+    render(<UnavailableSection />);
+    fireEvent.click(screen.getByRole("button", { name: /Locate folder/ }));
+    await act(() => route.settled());
+    expect(locateData).toHaveBeenCalledWith("/moved/sampleA");
+    expect(route.kinds()).toEqual(["pick-folder"]);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("locates nothing when the native dialog is cancelled", async () => {
+    attachShell();
+    const route = fakeDialogRoute(() => null);
+    const prompt = vi.spyOn(window, "prompt");
+    const locateData = vi.fn(() => Promise.resolve());
+    useViewer.setState({
+      locateData,
+      unavailable: {
+        a: { id: "a", name: "a.tif", rel: "a.tif", source: null, size_bytes: 1 },
+      },
+    });
+    render(<UnavailableSection />);
+    fireEvent.click(screen.getByRole("button", { name: /Locate folder/ }));
+    await act(() => route.settled());
+    expect(route.kinds()).toEqual(["pick-folder"]);
+    expect(locateData).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
   });
 });

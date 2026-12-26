@@ -17,22 +17,45 @@
 // sidecar as FV_API_TOKEN, and navigates to the launch URL `/?token=...`; the
 // server trades that for an HttpOnly cookie and redirects the token out of
 // the URL.
+//
+// Shell channel (shell_channel.rs): the sidecar's stdin/stdout are private
+// pipes to this shell. The server asks over them for native file dialogs, and
+// is asked over them to shut down on every way out: the window's close, the
+// application menu's Quit and the updater (server_proc.rs, updater.rs; never
+// on the UI thread while the window is shown). The page gets no Tauri IPC.
+//
+// Close guard (close_guard.rs, close_flow.rs): while the page has armed it
+// (the opt-in preference "Ask before closing with unsaved work"), a close is
+// held and the page is asked what to do. Unarmed, which is the default, a
+// close goes straight to stopping the server.
 
 #![cfg_attr(
     all(not(debug_assertions), target_os = "windows"),
     windows_subsystem = "windows"
 )]
 
+mod close_flow;
+mod close_guard;
+mod mac_menu;
+mod server_proc;
+mod shell_channel;
+mod shutdown;
+#[cfg(target_os = "windows")]
+mod updater;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::process::{Child, Command};
-use std::sync::Mutex;
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use tauri::Manager;
 
-struct ServerProc(Mutex<Option<Child>>);
+use close_flow::CloseGuard;
+use close_guard::{Event, Intent};
+use server_proc::{kill_server, sidecar_alive, ServerProc};
+use shell_channel::{Sidecar, MAIN_LABEL};
+use shutdown::Shutdown;
 
 const DEFAULT_PORT: u16 = 8000;
 
@@ -88,15 +111,44 @@ const SIDECAR_EXE: &str = "fv-server.exe";
 #[cfg(not(target_os = "windows"))]
 const SIDECAR_EXE: &str = "fv-server";
 
-fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child> {
-    // Passing --port explicitly pins the server to the port this shell will
-    // navigate to. Without it, a busy default port makes the fv CLI fall
-    // back to an ephemeral port of ITS OWN choosing — one this shell can't
-    // discover, so the health poll times out against the wrong port.
-    let port_arg = port.to_string();
-    // The sidecar watches this pid and exits when the shell dies, so a
-    // crashed shell can never orphan a server holding the port.
-    let pid_arg = std::process::id().to_string();
+/// The sidecar's arguments after the program (and `-m fermiviewer` in dev).
+/// `--port` is always explicit: it pins the server to the port this shell
+/// will navigate to. Without it, a busy default port makes the fv CLI fall
+/// back to an ephemeral port of ITS OWN choosing, one this shell can't
+/// discover (and in shell-channel mode its notice about that goes to devnull).
+/// `--parent-pid`: the sidecar watches this pid and exits when the shell
+/// dies, so a crashed shell can never orphan a server holding the port.
+/// `--shell-channel stdio`: its stdin/stdout are the private protocol pipes.
+fn server_args(port: u16, parent_pid: u32) -> [String; 8] {
+    [
+        "--no-browser",
+        "--no-auto-shutdown",
+        "--parent-pid",
+        &parent_pid.to_string(),
+        "--port",
+        &port.to_string(),
+        "--shell-channel",
+        "stdio",
+    ]
+    .map(String::from)
+}
+
+/// The settings both ways of starting the server share.
+fn start_server(mut cmd: Command, port: u16, token: &str) -> std::io::Result<Child> {
+    cmd.args(server_args(port, std::process::id()))
+        .env("FV_API_TOKEN", token)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    // A release Windows shell has no console, so no stderr to hand down: give
+    // the server the null device instead of an invalid handle.
+    if cfg!(all(target_os = "windows", not(debug_assertions))) {
+        cmd.stderr(Stdio::null());
+    }
+    hide_console(&mut cmd);
+    cmd.spawn()
+}
+
+fn spawn_server(repo: &std::path::Path, port: u16, token: &str) -> std::io::Result<Child> {
     // 1) installed app: the PyInstaller sidecar ships as a resource
     //    next to the shell exe (<install>/fv-server/fv-server[.exe])
     if let Ok(exe) = std::env::current_exe() {
@@ -106,18 +158,7 @@ fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child
                 dir.join("resources").join("fv-server").join(SIDECAR_EXE),
             ] {
                 if cand.is_file() {
-                    let mut cmd = Command::new(&cand);
-                    cmd.args([
-                        "--no-browser",
-                        "--no-auto-shutdown",
-                        "--parent-pid",
-                        &pid_arg,
-                        "--port",
-                        &port_arg,
-                    ]);
-                    cmd.env("FV_API_TOKEN", token);
-                    hide_console(&mut cmd);
-                    return cmd.spawn();
+                    return start_server(Command::new(&cand), port, token);
                 }
             }
         }
@@ -130,20 +171,8 @@ fn spawn_server(repo: &PathBuf, port: u16, token: &str) -> std::io::Result<Child
     #[cfg(not(target_os = "windows"))]
     let python = repo.join(".venv").join("bin").join("python");
     let mut cmd = Command::new(python);
-    cmd.args([
-        "-m",
-        "fermiviewer",
-        "--no-browser",
-        "--no-auto-shutdown",
-        "--parent-pid",
-        &pid_arg,
-        "--port",
-        &port_arg,
-    ])
-    .current_dir(repo)
-    .env("FV_API_TOKEN", token);
-    hide_console(&mut cmd);
-    cmd.spawn()
+    cmd.args(["-m", "fermiviewer"]).current_dir(repo);
+    start_server(cmd, port, token)
 }
 
 #[cfg(target_os = "windows")]
@@ -162,7 +191,10 @@ fn hide_console(_cmd: &mut Command) {}
 /// the same `{"status": "ok", ...}` shape, and adopting it navigates this
 /// window into the wrong app's UI — so the body must also name this app.
 fn health_body_ok(buf: &str) -> bool {
-    buf.contains(" 200") && buf.contains("\"status\"") && buf.contains("\"app\"") && buf.contains("\"fermiviewer\"")
+    buf.contains(" 200")
+        && buf.contains("\"status\"")
+        && buf.contains("\"app\"")
+        && buf.contains("\"fermiviewer\"")
 }
 
 /// One HTTP GET /api/health attempt — distinguishes *our* server (200 + a
@@ -195,85 +227,14 @@ fn wait_for_health(timeout: Duration, port: u16) -> bool {
     false
 }
 
-/// True while the sidecar this shell spawned is still running. A healthy
-/// answer on the port only proves that SOMETHING answers; if our own child
-/// has already exited, that something is another process and must not get
-/// the launch URL (it carries the API token).
-fn sidecar_alive(app: &tauri::AppHandle) -> bool {
-    let Some(state) = app.try_state::<ServerProc>() else {
-        return false;
-    };
-    let Ok(mut guard) = state.0.lock() else {
-        return false;
-    };
-    let alive = match guard.as_mut() {
-        Some(child) => matches!(child.try_wait(), Ok(None)),
-        None => false,
-    };
-    alive
-}
-
-fn kill_server(app: &tauri::AppHandle) {
-    if let Some(state) = app.try_state::<ServerProc>() {
-        if let Ok(mut guard) = state.0.lock() {
-            if let Some(mut child) = guard.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-        }
-    }
-}
-
-/// Background auto-update (Rust-driven): check GitHub Releases for a newer
-/// SIGNED build; if one exists, ask the user, then download + install +
-/// restart. Any failure (offline, no update, bad/absent manifest) is silent
-/// — it must never block or disrupt a normal launch.
-///
-/// WINDOWS ONLY: macOS/Linux builds are unsigned (a self-replaced .app would
-/// trip Gatekeeper) and .deb isn't an updater target, so those platforms use
-/// the manual path (Help ▸ Check for Updates → the .dmg/.deb) instead.
-#[cfg(target_os = "windows")]
-async fn check_for_update(app: tauri::AppHandle) {
-    use tauri_plugin_updater::UpdaterExt;
-    let Ok(updater) = app.updater() else {
-        return;
-    };
-    let update = match updater.check().await {
-        Ok(Some(u)) => u,
-        _ => return, // up to date, offline, or manifest unreachable → quiet
-    };
-
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let msg = format!(
-        "FermiViewer {} is available (you have {}).\n\n\
-         Download and restart to update now?",
-        update.version, update.current_version
-    );
-    let proceed = app
-        .dialog()
-        .message(msg)
-        .title("Update available")
-        .kind(MessageDialogKind::Info)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            "Update & Restart".to_string(),
-            "Later".to_string(),
-        ))
-        .blocking_show();
-    if !proceed {
-        return;
-    }
-
-    // download_and_install runs the NSIS/.app updater bundle and verifies it
-    // against the pubkey baked into tauri.conf.json; restart on success.
-    if update.download_and_install(|_, _| {}, || {}).await.is_ok() {
-        app.restart();
-    }
-}
-
 /// Bring the existing window to the foreground. Called when the user
 /// launches a second copy (single-instance short-circuits the new process
-/// before it can spawn a rival shell + sidecar).
+/// before it can spawn a rival shell + sidecar). Nothing to show once the
+/// server is being stopped: the window stays hidden until the app exits.
 fn focus_main_window(app: &tauri::AppHandle) {
+    if server_proc::stopping(app) {
+        return;
+    }
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize(); // restore if minimized to the taskbar
         let _ = win.show(); // reveal if hidden
@@ -290,7 +251,22 @@ fn main() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .on_page_load(|webview, payload| {
+            // A page being replaced (the splash, a reload) takes its close
+            // guard with it: the next page arms again if it wants to be asked.
+            if webview.label() == MAIN_LABEL
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                close_flow::handle(webview.app_handle(), Event::PageGone);
+            }
+        })
         .setup(|app| {
+            // Before the sidecar: its pipe reports to the guard.
+            app.manage(CloseGuard::default());
+            if cfg!(target_os = "macos") {
+                mac_menu::guard_quit(app.handle())?;
+            }
+
             let repo = repo_root();
             // Whatever holds a busy default port (a foreign app, or another
             // FermiViewer whose API token we cannot know) is left alone: fall
@@ -302,7 +278,13 @@ fn main() {
                 pick_free_port().unwrap_or(DEFAULT_PORT)
             };
             let child = spawn_server(&repo, port, &token)?;
-            app.manage(ServerProc(Mutex::new(Some(child))));
+            // Takes the child's pipes: dialogs are answered from here on, and
+            // the page's close-guard notices reach the guard.
+            let guard_app = app.handle().clone();
+            let sidecar = Sidecar::attach(app.handle().clone(), child, move |notice| {
+                close_flow::on_notice(&guard_app, notice)
+            });
+            app.manage(ServerProc(Shutdown::new(sidecar)));
 
             // The window is already showing the bundled splash. Wait for
             // the server off the UI thread, then navigate to the live app
@@ -318,14 +300,14 @@ fn main() {
                     } else if ok {
                         // Something answered on the port but our sidecar is
                         // gone: never hand the token to it.
-                        let _ = win.eval(&format!(
+                        let _ = win.eval(format!(
                             "window.__fvError && window.__fvError('The FermiViewer \
                              local server stopped before it was ready, and \
                              another program is answering on port {port}. \
                              Close it and start FermiViewer again.')"
                         ));
                     } else {
-                        let _ = win.eval(&format!(
+                        let _ = win.eval(format!(
                             "window.__fvError && window.__fvError('FermiViewer \
                              could not reach its local server on port {port}. \
                              Your antivirus may be scanning the first launch, \
@@ -337,18 +319,29 @@ fn main() {
             });
 
             // background auto-update check — Windows only (macOS/Linux use
-            // the manual path; see check_for_update)
+            // the manual path; see updater.rs)
             #[cfg(target_os = "windows")]
             {
                 let update_handle = app.handle().clone();
-                tauri::async_runtime::spawn(check_for_update(update_handle));
+                tauri::async_runtime::spawn(updater::check_for_update(update_handle));
             }
 
             Ok(())
         })
         .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                kill_server(window.app_handle());
+            if window.label() != MAIN_LABEL {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Held either way. Approved (at once when the page has not
+                // armed the guard): the window is hidden and the app exits
+                // once the server has stopped, off this (the UI) thread;
+                // destroying the window here would end the app before that.
+                // Not approved: the page, or the user, decides (close_flow.rs).
+                api.prevent_close();
+                if close_flow::request(window.app_handle(), Intent::Exit) {
+                    close_flow::shut_down(window.app_handle());
+                }
             }
         })
         .build(tauri::generate_context!())
@@ -363,6 +356,23 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sidecar_gets_the_shell_channel_and_an_explicit_port() {
+        assert_eq!(
+            server_args(49321, 4242),
+            [
+                "--no-browser",
+                "--no-auto-shutdown",
+                "--parent-pid",
+                "4242",
+                "--port",
+                "49321",
+                "--shell-channel",
+                "stdio"
+            ]
+        );
+    }
 
     #[test]
     fn app_url_formats_default_and_fallback_ports() {

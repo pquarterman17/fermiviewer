@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { attachShell, detachShell, fakeDialogRoute } from "../../../test/nativeShell";
 import { buildFileMenu, recentImagesEntry } from "./fileEditMenus";
 import type { Entry, MenuCtx } from "./menuTypes";
 
@@ -143,5 +144,90 @@ describe("project entries in the File menu", () => {
     entry(menu, "Open Project").action?.();
     expect(store.saveProject).not.toHaveBeenCalled();
     expect(store.openProject).not.toHaveBeenCalled();
+  });
+});
+
+// Inside a desktop shell (the installed app, `fv --desktop`) the same entries
+// ask with a native file dialog instead of a typed path (lib/nativeShell.ts).
+describe("project entries inside a desktop shell", () => {
+  const ctx = (store: MenuCtx["store"]): MenuCtx =>
+    ({ store, openFiles: vi.fn() }) as unknown as MenuCtx;
+
+  beforeEach(() => attachShell());
+  afterEach(() => {
+    detachShell();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("asks each command's own dialog and never prompts", async () => {
+    const route = fakeDialogRoute((kind) => [`/picked/${kind}`]);
+    const prompt = vi.spyOn(window, "prompt");
+    const store = storeStub({
+      order: ["a"],
+      unavailable: { a: { id: "a", name: "a.tif", rel: "a.tif" } },
+    });
+    const menu = buildFileMenu(ctx(store));
+
+    entry(menu, "Save Project").action?.();
+    await route.settled();
+    expect(store.saveProject).toHaveBeenLastCalledWith("/picked/save-project", "light");
+    entry(menu, "Export Project Bundle").action?.();
+    await route.settled();
+    expect(store.saveProject).toHaveBeenLastCalledWith("/picked/export-bundle", "bundle");
+    entry(menu, "Open Project").action?.();
+    await route.settled();
+    expect(store.openProject).toHaveBeenCalledWith("/picked/open-project");
+    entry(menu, "Locate Data Folder").action?.();
+    await route.settled();
+    expect(store.locateData).toHaveBeenCalledWith("/picked/pick-folder");
+
+    expect(route.kinds()).toEqual([
+      "save-project",
+      "export-bundle",
+      "open-project",
+      "pick-folder",
+    ]);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the dialog is cancelled, and no prompt follows", async () => {
+    const route = fakeDialogRoute(() => null);
+    const prompt = vi.spyOn(window, "prompt");
+    const store = storeStub({ order: ["a"] });
+    const menu = buildFileMenu(ctx(store));
+    entry(menu, "Save Project").action?.();
+    entry(menu, "Open Project").action?.();
+    await route.settled();
+    expect(route.kinds()).toEqual(["save-project", "open-project"]);
+    expect(store.saveProject).not.toHaveBeenCalled();
+    expect(store.openProject).not.toHaveBeenCalled();
+    expect(store.setStatus).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("says why when the dialog could not be shown, and does not prompt", async () => {
+    const route = fakeDialogRoute(() => ({
+      status: 409,
+      detail: "another file dialog is already open",
+    }));
+    const prompt = vi.spyOn(window, "prompt");
+    const store = storeStub({ order: ["a"] });
+    entry(buildFileMenu(ctx(store)), "Save Project").action?.();
+    await route.settled();
+    expect(store.setStatus).toHaveBeenCalledWith("another file dialog is already open");
+    expect(store.saveProject).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("reports a save that fails after the path was chosen", async () => {
+    const route = fakeDialogRoute(() => ["/ro/study.fvp"]);
+    const store = storeStub({
+      order: ["a"],
+      saveProject: vi.fn().mockRejectedValue(new Error("read-only folder")),
+    });
+    entry(buildFileMenu(ctx(store)), "Save Project").action?.();
+    await route.settled();
+    expect(store.setStatus).toHaveBeenCalledWith("read-only folder");
   });
 });

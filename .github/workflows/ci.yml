@@ -82,8 +82,9 @@ jobs:
         run: uv run pytest -v -n auto --cov=fermiviewer --cov-report=term-missing --cov-fail-under=82
 
   frontend:
-    # Not on the nightly schedule: the nightly run is the backend breadth
-    # probe. Push, PR and manual runs keep the frontend job.
+    # Not on the nightly schedule: the nightly run is the breadth probe for
+    # the backend and the shell. Push, PR and manual runs keep the frontend
+    # job.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     defaults:
@@ -106,3 +107,59 @@ jobs:
         run: npm test
       - name: Build (includes typecheck)
         run: npm run build
+
+  # The Tauri shell (src-tauri/) used to be compiled only by release.yml, so
+  # a formatting, lint or compile break in it — and the unit tests in
+  # main.rs — surfaced when cutting an installer (ported from quantized's
+  # `shell-checks` job, TAURI_NATIVE_BRIDGE_PLAN PR 1).
+  # No path filter: this workflow has none, and a check that is sometimes
+  # absent cannot be made required. System packages, toolchain and cache
+  # mirror release.yml (tests/test_ci_shell_job.py holds the two together).
+  shell:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # PRs and main pushes: Ubuntu + Windows. Windows is not optional —
+        # main.rs has Windows-only code (auto-update, hidden console) that a
+        # Linux compile never sees.
+        # Nightly and manual runs add macOS (the third release target). The
+        # nightly run is also what notices a new stable toolchain whose
+        # clippy has grown a lint, before it lands on someone's PR.
+        os: >-
+          ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+          || '["ubuntu-latest", "windows-latest"]') }}
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux build deps (Tauri)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf \
+            libayatana-appindicator3-dev libxdo-dev file
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # `tauri::generate_context!` fails to compile unless tauri.conf.json's
+      # `frontendDist` exists. It is the gitignored SPA build output; an
+      # empty directory is enough to compile and test (loading.html is only
+      # read at run time), so no Node or frontend build here. There is no
+      # `externalBin` to stub: release.yml adds the PyInstaller sidecar as a
+      # bundle resource through a config override only `tauri build` sees.
+      - name: Stub the frontend dist
+        shell: bash
+        run: mkdir -p ../frontend/dist
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --locked

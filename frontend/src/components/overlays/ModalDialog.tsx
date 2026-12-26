@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { currentMenuOrigin, focusMenuOrStage } from "../../lib/dialogFocus";
+import { currentMenuOrigin, focusStageOrMenu } from "../../lib/dialogFocus";
 import { useEscapeLayer } from "../../lib/escapeStack";
 import { MODAL_BACKDROP } from "../../styles/zLayers";
 import {
@@ -122,8 +122,8 @@ export default function ModalDialog({
         dialogNode?.contains(document.activeElement)
       ) {
         // the opener is gone (a menu entry leaves with its dropdown): land on
-        // that menu's bar button, or the main stage, not <body>
-        focusMenuOrStage(openedFromMenu.current);
+        // the main stage, or that menu's bar button, not <body>
+        focusStageOrMenu(openedFromMenu.current);
       }
     };
   }, []);

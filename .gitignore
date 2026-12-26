@@ -10,7 +10,7 @@ dist/
 build/
 
 # Node
-node_modules/
+node_modules
 frontend/dist/
 
 # Tauri (added in W7)

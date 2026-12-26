@@ -13,6 +13,111 @@ commit list.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-26
+
+Third round of ports from the sibling app quantized: native file dialogs and
+graceful close in the desktop app, a server that survives a sleeping tab,
+and keyboard fixes after menu commands.
+
+### Added
+- **Native file dialogs in the desktop app.** In the installed app and in
+  `fv --desktop`, Save Project, Export Project Bundle, Open Project, Locate
+  Data Folder (File menu and the library's unavailable block), "Choose
+  folder…" in the Open-from-folder dialog and "Browse…" for the watch folder
+  now show the system file dialog instead of asking you to type a path.
+  File ▸ Open… and "Browse elsewhere…" open the chosen files by path there,
+  in place, instead of uploading them. A cancelled dialog does nothing. In a
+  browser tab nothing changes. Set `FV_NATIVE_BRIDGE=0` to turn it off. The
+  page still has no access to the shell: it asks the local server, which asks
+  the shell over a private pipe (`docs/api_auth.md`, section 4). Ported from
+  quantized. Not yet run in a packaged Windows build. If the page is told of
+  a shell that is not there, it falls back to the typed path.
+- **Ask before closing with unsaved work (installed app, opt-in).** A new
+  preference, Preferences ▸ Tools & Layout ▸ "Ask before closing with unsaved
+  work", off by default. Off, closing behaves exactly as before. On, closing
+  the window, quitting from the macOS menu or installing an update asks
+  Save Project… / Don't save / Cancel when images are open and the session
+  has changed since it was last saved or opened as a project (images opened
+  and never saved as a project count). Save Project… opens the system save
+  dialog and then closes; if you cancel it or the save fails, the app stays
+  open. Looking around (switching images, zoom, pan) is not a change. If the
+  page does not respond within 3 s, the app itself asks "not responding,
+  close anyway?", so a page that hangs cannot stop you closing. Does nothing in
+  a browser tab or in `fv --desktop`. The page still has no access to the
+  shell (`docs/api_auth.md`, section 5). Ported from quantized. Not yet run
+  in a packaged build.
+
+### Changed
+- Dev dependency: `jsdom` 31.3. The test setup now reports a dark OS through
+  jsdom's own `matchMedia` and tolerates pointer capture for synthetic
+  pointers, so the Dependabot hold on jsdom minor bumps is lifted.
+- Closing the desktop app now asks the local server to shut down and waits up
+  to 3 s before ending it, instead of killing it at once. The window is
+  hidden straight away and the wait happens off the UI thread, so nothing
+  stays on screen frozen meanwhile. The server also exits as soon as the
+  shell's pipe closes, so a crashed shell no longer leaves it running for up
+  to two seconds. The shell's side of this is tested against a real child
+  process on Linux and macOS only; on Windows its rules and the server's side
+  are tested, the two together not yet.
+- Installing an update from the "Update available" prompt (Windows) now
+  asks the local server to shut down first, like closing the window does.
+  Before, the app exited from inside the updater and the server was left to
+  notice, while the installer was already starting. If the installer then
+  fails to start, the app restarts (before, it stayed open; it would now be
+  left hidden with no server) and offers the update again. Checked by
+  compiling for Windows only; not yet run in a packaged build.
+- Under the desktop shell the local server's access log goes to stderr (its
+  stdout is the shell's private pipe), so `cargo tauri dev` still shows the
+  requests.
+- CI now checks the desktop shell's Rust code on every pull request
+  (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, on Ubuntu
+  and Windows; macOS is added nightly). Before, it was compiled only when a
+  release was cut. No change to the app.
+
+### Fixed
+- Release workflow: `latest.json` is now published when one installer build
+  fails (for example macOS), so the Windows update check keeps working for
+  that release. It is still not published without the Windows installer and
+  its signature, while a build is still queued, after a cancelled run, or on a
+  PyPI-only dispatch; `SHA256SUMS` waits for it.
+- **A sleeping tab no longer shuts the server down.** In browser mode the
+  server used to exit 4 s after its last tab's connection dropped, so a tab
+  the browser froze or discarded (Chrome Memory Saver), a suspended laptop or
+  a lost network left a dead page and lost the open images. The page now
+  tells the server when it is really closing: closing the last tab still
+  stops the server after the same 4 s, while a connection lost without that
+  message keeps it for 24 hours of awake time (`FV_AUTO_SHUTDOWN_IDLE_HOURS`
+  changes that), and the returning tab reconnects at once and finds its
+  images. Known limits, where the page cannot say goodbye and the server
+  therefore waits out the 24 hours (Ctrl+C stops it, and until then a new
+  launch takes the next free port): a tab that crashed; a tab closed after
+  the browser discarded it; a tab taken to another site and not brought back
+  with Back (before, the server stopped 4 s after leaving the page); and a
+  browser that was killed or ended with the session instead of having its
+  window closed. Once that has happened, closing other tabs does not stop
+  the server early either. Checked in Chrome only. Ported from quantized.
+- **Delete acts only on measures that show as selected.** A shift-drag
+  selection of several measures stayed in force after switching to another
+  image or starting a compare. Delete then removed nothing on the new image
+  (not even the measure selected there), the polygon keys stopped working
+  there, and in a split, flicker or subtract compare Delete removed the
+  selected measures although that view does not draw them. Delete and the
+  polygon keys now use only the selection drawn on the active image. In a
+  split, flicker or subtract compare, Delete is therefore the "close image"
+  key (it asks first), as it already was there with nothing selected.
+  Deleting the measure selected on one image no longer clears a shift-drag
+  selection held for another image. Side by side, Delete now removes the
+  measure selected on the active image on the first press even when a
+  selection was left on an image no pane shows; a selection that is only on
+  another pane is still not deleted by the key.
+- **The keyboard works again after a dialog opened from the menu bar.**
+  Closing a dialog chosen from a menu (Preferences, Export, Keyboard
+  Shortcuts and the others) left focus on that menu's title when nothing had
+  focus before, so the arrow keys walked the menu titles and Delete did
+  nothing until the user clicked the image. Focus now goes to the stage; it
+  still returns to the control that had focus before the menu when there
+  was one.
+
 ## [0.12.2] - 2026-12-06
 
 Fixes and small features ported from the sibling app quantized, plus
