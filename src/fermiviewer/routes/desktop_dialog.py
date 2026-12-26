@@ -82,6 +82,21 @@ def require_dialogs(request: Request) -> DialogProvider:
     return dialogs
 
 
+async def _drain(request: Request) -> None:
+    """Read and drop the body of a request that is about to be refused.
+
+    Answering before the body is read makes the server close a connection
+    that still has unread data, which Windows turns into a reset: the caller
+    then sees a dropped connection (WinError 10053) instead of the 404/403.
+    The body is never parsed, and ``BodyLimitMiddleware`` caps how much is read.
+    """
+    try:
+        async for _ in request.stream():
+            pass
+    except Exception:  # noqa: BLE001 - the refusal is the answer, whatever the body does
+        pass
+
+
 class GatedRoute(APIRoute):
     """Runs :func:`require_dialogs` BEFORE the body is read, so a refused (or
     dormant) route answers 404/403 whatever the body holds."""
@@ -90,7 +105,11 @@ class GatedRoute(APIRoute):
         handler = super().get_route_handler()
 
         async def gated(request: Request) -> Response:
-            require_dialogs(request)
+            try:
+                require_dialogs(request)
+            except HTTPException:
+                await _drain(request)
+                raise
             return await handler(request)
 
         return gated
