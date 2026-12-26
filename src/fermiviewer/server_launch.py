@@ -133,7 +133,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-auto-shutdown",
         action="store_true",
-        help="keep the server running after the last tab closes",
+        help="keep the server running after the last tab closes (without this, "
+        "a tab that sleeps or is discarded is still waited for 24 h)",
     )
     parser.add_argument(
         "--parent-pid",

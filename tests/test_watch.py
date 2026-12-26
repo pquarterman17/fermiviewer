@@ -476,20 +476,15 @@ def test_active_watch_defers_desktop_auto_shutdown(monkeypatch, tmp_path: Path) 
     with zero browser tabs connected; ordinary shutdown resumes once the
     watch is stopped.
 
-    ``_grace_check`` reschedules itself via ``create_task`` for as long as
-    a watch is active — correct against uvicorn's persistent event loop,
-    but TestClient's ``websocket_connect`` tears its own loop down at the
-    end of its ``with`` block, cancelling any not-yet-awaited follow-up
-    task. So this drives one persistent loop directly (mirroring
+    The wait is a task on the server's loop, and TestClient's
+    ``websocket_connect`` tears its own loop down at the end of its ``with``
+    block. So this drives one persistent loop directly (mirroring
     production) instead of going through the websocket test harness."""
     import fermiviewer.server as srv
 
-    monkeypatch.setattr(srv, "_SHUTDOWN_GRACE_S", 0.02)
-    monkeypatch.setattr(srv, "_auto_shutdown", True)
-    monkeypatch.setattr(srv, "_ever_connected", True)
-    monkeypatch.setattr(srv, "_clients", 0)
     requested = threading.Event()
     monkeypatch.setattr(srv, "_request_shutdown", requested.set)
+    presence = srv._new_presence(armed=True, short_grace_s=0.02)
 
     client = TestClient(create_app())
     r = client.post("/api/watch/start", json={
@@ -498,12 +493,14 @@ def test_active_watch_defers_desktop_auto_shutdown(monkeypatch, tmp_path: Path) 
     assert r.status_code == 200
     try:
         async def driver() -> None:
-            await srv._grace_check()  # kicks off the self-rescheduling chain
-            await asyncio.sleep(0.3)  # let it run several cycles
+            conn = presence.join()
+            presence.message(conn, "closing")  # the last tab is closed
+            presence.leave(conn)
+            await asyncio.sleep(0.3)  # many grace periods
             assert not requested.is_set(), "an active watch must inhibit auto-shutdown"
 
             client.post("/api/watch/stop")
-            await asyncio.sleep(0.3)  # give the chain a chance to notice
+            await asyncio.sleep(0.3)  # give the wait a chance to notice
 
         asyncio.run(driver())
         assert requested.is_set(), "shutdown must resume once the watch stops"
