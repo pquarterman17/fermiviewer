@@ -180,6 +180,8 @@ jobs:
       # One dialog round trip, then stdin closes and the server must exit
       # cleanly having written nothing else to the pipe.
       - name: Smoke-test the sidecar's shell channel
+        # the script bounds its own waits; this is the backstop
+        timeout-minutes: 10
         shell: bash
         run: |
           exe=dist-sidecar/fv-server/fv-server

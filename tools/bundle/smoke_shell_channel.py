@@ -6,23 +6,28 @@ Starts the server with ``--shell-channel stdio`` on an explicit port and plays
 the shell over its pipes: waits for ``/api/health``, asks for one native
 dialog through ``POST /api/desktop/dialog`` and cancels it, then closes the
 server's stdin (what a shell that died looks like) and requires a clean exit
-with nothing but the one request on the protocol pipe. Stdlib only. Ported
-from quantized's script of the same name.
+with nothing but the one request on the protocol pipe. Every wait is bounded:
+a refused dialog or a dead pipe fails the step instead of hanging it. Stdlib
+only. Ported from quantized's script of the same name.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import queue
 import secrets
 import socket
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 
 START_S = 90.0
+# From a healthy server to its dialog request on the pipe (normally instant).
+DIALOG_S = 30.0
 # The server's own exit watchdog is 5 s.
 EXIT_S = 30.0
 
@@ -64,12 +69,39 @@ def _ask_for_a_dialog(port: int, token: str, out: list[object]) -> threading.Thr
         try:
             with urllib.request.urlopen(request, timeout=START_S) as response:
                 out.append(json.load(response))
+        except urllib.error.HTTPError as exc:
+            out.append(f"HTTP {exc.code}: {exc.read(300)!r}")
         except OSError as exc:
             out.append(exc)
 
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
     return thread
+
+
+def _protocol_line(proc: subprocess.Popen[bytes], answer: list[object]) -> bytes:
+    """The first line the server writes to the protocol pipe. Exits when the
+    dialog request was answered without one, the pipe closed, or nothing came
+    in ``DIALOG_S``: a blocking read here would never return in those cases."""
+    lines: queue.Queue[bytes] = queue.Queue()
+    stdout = proc.stdout
+    assert stdout is not None
+    threading.Thread(target=lambda: lines.put(stdout.readline()), daemon=True).start()
+    deadline = time.monotonic() + DIALOG_S
+    while time.monotonic() < deadline:
+        try:
+            line = lines.get(timeout=0.1)
+        except queue.Empty:
+            if answer:
+                sys.exit(
+                    "the dialog request never reached the protocol pipe; "
+                    f"the route answered {answer[0]!r}"
+                )
+            continue
+        if not line:
+            sys.exit("the server closed the protocol pipe without asking for a dialog")
+        return line
+    sys.exit(f"no dialog request on the protocol pipe after {DIALOG_S:.0f} s")
 
 
 def main(command: list[str]) -> None:
@@ -91,7 +123,7 @@ def main(command: list[str]) -> None:
         _wait_healthy(proc, port)
         answer: list[object] = []
         asking = _ask_for_a_dialog(port, token, answer)
-        line = proc.stdout.readline()  # the only thing the server may write
+        line = _protocol_line(proc, answer)  # the only thing the server may write
         try:
             request = json.loads(line)
         except ValueError:
