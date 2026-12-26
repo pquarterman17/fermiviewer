@@ -310,3 +310,36 @@ a real Tauri or pywebview window, any Windows or macOS run.
 10. Set `FV_NATIVE_BRIDGE=0` and relaunch: the commands ask for a typed path again.
 11. `fv --desktop` (separately, any OS): repeat 1, 3 and 5.
 
+## Close handling in the Tauri shell (quantized #2023 step 6, #2112) — code complete, owner acceptance owed
+
+Design: `docs/api_auth.md` section 5. Two parts.
+
+- **Always on:** every way out asks the server to shut down first (window
+  close, macOS Quit, the Windows updater). The updater was the gap: it exits
+  the process from inside the plugin, so the server was not asked.
+- **Opt-in:** Preferences ▸ Tools & Layout ▸ "Ask before closing with unsaved
+  work", off by default. Off: the guard is never armed and close behaves as
+  before. On: Save Project… / Don't save / Cancel when the session holds
+  unsaved work (`frontend/src/lib/unsavedWork.ts` defines it).
+
+Not ported: quantized's running-jobs line in the question, its autosave flush
+and project lock on leaving (FermiViewer has neither), and the pywebview
+guard (`fv --desktop` closes without asking).
+
+Not exercised: a real window on any OS. `close_flow.rs`, the macOS Quit menu
+item and the updater's install step are compiled only.
+
+**Owner acceptance, packaged Windows build, continuing the list above:**
+
+12. With the preference off (the default): open images, measure something, close the window. It closes at once with no question, as before.
+13. Turn on "Ask before closing with unsaved work". With nothing open, close: no question.
+14. Open images, close: "Save this session as a project?" with Save Project… / Don't save / Cancel. Cancel (and Esc, and a click outside): the window stays.
+15. Close again, Save Project…: the Save dialog opens; save; the app closes and the `.fvp` reopens with the work in it. Repeat, cancelling the Save dialog: the app stays open.
+16. Open that project, look around (switch images, zoom, pan), close: no question. Report it if there is one. Then add a measurement and close: "Save changes to <name>?"; the Save dialog starts in the project's folder with its name.
+17. Don't save: the app closes and `fv-server.exe` is gone within about 3 s.
+18. With the question on screen, press the window's close button again several times: still one question, and its answer is honoured. Press Cancel and immediately close again: the question comes back.
+19. Turn the preference off while the app is running, close with unsaved work: no question.
+20. Update & Restart with unsaved work and the preference on: the question appears after the download; Cancel leaves the old version running, and the next launch offers the update again. With the preference off the update installs as before, and `fv-server.exe` is not left running behind the installer.
+21. (If it can be provoked) with the question pending and the page frozen, the native "FermiViewer is not responding. Close anyway?" appears after about 3 s and both of its buttons work.
+22. macOS build: FermiViewer ▸ Quit and Cmd+Q close the app with the preference off, and ask with it on.
+

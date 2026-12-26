@@ -268,9 +268,14 @@ per line; it is written out in the docstring of
   pipe requests the ordinary graceful shutdown; if that has not finished in
   5 s the process exits anyway (`shell_server.EXIT_GRACE_S`). A shell that
   crashes closes its pipes, so this also ends an orphaned sidecar at once;
-  `--parent-pid` stays as the backstop. On close, the shell hides the window,
-  sends `shutdown`, waits up to 3 s, then kills the process
-  (`shell_channel.rs`, `Sidecar::stop`).
+  `--parent-pid` stays as the backstop. On every way out (the window's close
+  button, the macOS menu's Quit, and the Windows updater, which exits the
+  process from inside the plugin) the shell hides the window, sends
+  `shutdown`, waits up to 3 s, then kills the process (`shell_channel.rs`,
+  `Sidecar::stop`; `server_proc.rs`; `updater.rs`). The server leaves through
+  its ordinary lifespan exit, which stops the watch folder and the job queue
+  and deletes its copies of uploaded 4D files (`tests/test_shell_sidecar.py`
+  checks this in a real subprocess).
 - **The shell never logs a line it reads**: they carry file paths.
 
 ### The route
@@ -369,3 +374,103 @@ Windows (also smoke-tested in `release.yml`), and how long WebView2 / WKWebView
 / WebKitGTK let the dialog request stay open (quantized measured 330 s in
 headless Chromium; WebKit may cut it at 60 s, which would surface as a status
 message while the dialog is still on screen).
+
+---
+
+## 5. Close guard (installed app, opt-in)
+
+By default closing the installed app never asks anything, as before. With
+**Preferences ▸ Tools & Layout ▸ "Ask before closing with unsaved work"**
+turned on (off by default), closing the window, quitting from the macOS menu
+or installing an update first asks **Save Project… / Don't save / Cancel**
+when the session holds unsaved work. The design is ported from quantized
+("page decides, shell enforces", with numbered close requests).
+
+```
+page --POST /api/desktop/window/close_guard {armed}--> sidecar --pipe--> shell: armed
+                     user presses close; the shell holds it and numbers the request
+page <-- DOM event fv:close-requested {detail: {seq: 3}} <-- shell (evaluated script)
+page --POST .../close_ack--------------------------------> shell: the page is alive
+page asks the user, saves if asked to
+page --POST .../close_decision {close, seq: 3}-----------> shell: closes, or stays
+```
+
+- **Still no Tauri IPC for the page.** The shell reaches the page by
+  evaluating one script that dispatches a DOM event. The script is constant
+  but for the request's number, an integer the shell formats itself
+  (`close_flow.rs`, `ask_script`). The page answers over three routes, which
+  forward one line each over the sidecar's private pipe.
+- **The routes** (`routes/desktop_window.py`) are gated exactly like
+  `/api/desktop/dialog`: 404 with no shell, 401 with no token, 403 unless
+  `Origin` is the server's own. A decision must carry `seq`, a strict integer
+  of at least 1; anything else is 422 and the shell is told nothing.
+- **Nothing here can close the window by itself.** The shell honours a
+  decision only while it is holding a close the user asked for, and only if
+  the decision names the newest request it sent. An answer to an older
+  request (the user pressed close again meanwhile), to a number never sent,
+  or with no number, is ignored. Unarmed or unasked, every message from the
+  page is ignored.
+- **The page cannot trap the user.** If it does not acknowledge a request
+  within 3 s, the shell asks natively: "FermiViewer is not responding. Close
+  anyway?" (Close anyway / Keep open). Closing again does not postpone that
+  question. A page that froze after acknowledging must acknowledge the next
+  request again. A request that could not be delivered gives its number back,
+  so the question the page does have can still be answered. A page that is
+  replaced (reload, navigation) and a server whose pipe ends both disarm the
+  guard. The rules are a pure state machine, `src-tauri/src/close_guard.rs`;
+  `tests/fixtures/close_guard_sequences.jsonl` runs whole sequences through
+  it and through the model shell the page's tests use.
+- **A second close while Cancel is on its way back is answered.** The page
+  remembers a request that arrives while its decision is being delivered and
+  asks again once that delivery has ended (`frontend/src/lib/closeGuard.ts`,
+  `closeGuard.sequence.test.tsx`).
+
+### What counts as unsaved work
+
+FermiViewer keeps the session on the local server and does not autosave
+projects, so there was no "dirty" flag to reuse. The page keeps a minimal one
+(`frontend/src/lib/unsavedWork.ts`):
+
+> There is unsaved work when at least one image is in the session (open, or
+> an unavailable placeholder of a project) **and** the work has changed since
+> the last successful Save Project, Export Project Bundle, Open Project, or
+> named-workspace save or load in this page.
+
+So images that were opened and never saved as a project count, also when
+nothing was measured. "The work" is: which images are in the session, their
+names, shapes and calibration, the measurements, saved ROIs, image groups,
+named regions, the ids of recorded results, and an image's display settings
+once the user has changed them. Looking around is not work: the active image,
+pan and zoom, the compare grid, selection, and the display the app seeds when
+an image is first shown do not count.
+
+Limits, stated plainly: the page cannot see changes that only the server
+holds (pixels edited in place under the same image id). A page reload forgets
+the baseline, so a reloaded page with images open asks. The rule errs toward
+asking.
+
+"Save Project…" in the question opens the native save dialog (section 4),
+started beside the open project when there is one, and then runs the ordinary
+Save Project. If the dialog is cancelled or the save fails, the window stays
+open and the status bar says why.
+
+### Where it does not apply
+
+- A browser tab, and `fv --desktop`: there is no shell that can hold a close
+  back. The routes answer 404, or `{"ok": false, "supported": false}` under
+  pywebview, and the page stays silent. The preference does nothing there.
+- `FV_NATIVE_BRIDGE=0`: the routes are 404 and the guard is never armed.
+- After a failed update install the guard stays off until the app is
+  restarted (the shell had already approved the close).
+
+### Not verified on real hardware
+
+Tested: the Rust state machine (every transition, the numbered and lost-request
+cases, the sequence fixture), the routes, the notices through a real sidecar
+subprocess, a whole close sequence through the real server and the real guard
+with the test as the page (`cargo test -- --ignored real_sidecar`), and the
+page against the model shell. The Windows-only code (the updater) is checked
+by compiling for `x86_64-pc-windows-gnu`. **Not tested:** a real window.
+`close_flow.rs` (showing the window, evaluating the script, the native
+question) is compiled, not run; so are the macOS Quit menu item and the
+updater's install step.

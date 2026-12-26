@@ -96,6 +96,18 @@ dialog at a time. Details: [docs/api_auth.md](docs/api_auth.md), section 4.
 `FV_NATIVE_BRIDGE=0` turns the dialogs off; paths are then typed, as in a
 browser tab.
 
+The opt-in close guard ("Ask before closing with unsaved work", off by
+default) uses the same path. The page arms it and answers over
+`POST /api/desktop/window/*`, under the same token and own-Origin checks; the
+shell asks the page by evaluating a script that is constant but for an integer
+it formats itself. The page cannot close the window: the shell honours a
+decision only while it is holding a close the user asked for, and only for the
+newest request it sent. The page cannot keep it open either: a page that does
+not acknowledge within 3 s is overridden by a native "Close anyway?" question.
+A script injected into the page, or a local process holding the token, can at
+most arm the guard and so cause that native question to be shown on close.
+Details: [docs/api_auth.md](docs/api_auth.md), section 5.
+
 ## Supported Versions
 
 This project tracks the latest commit on `main`. Fixes land against the most
