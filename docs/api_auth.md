@@ -260,8 +260,10 @@ per line; it is written out in the docstring of
   null device (`shell_channel.claim_stdio`; on Windows the Win32 standard
   handles are moved too). The startup banner, a stray `print`, a C extension
   and any child process therefore write to nowhere. The launch URL and the
-  token are never printed in this mode. stderr is untouched (uvicorn logs,
-  redacted as always).
+  token are never printed in this mode. stderr is untouched, and uvicorn's
+  access log, which normally goes to stdout, is sent there too in this mode
+  (redacted as always). The installed Windows app has no console, so there
+  its stderr is the null device.
 - **The shell can stop the server.** `{"op":"shutdown"}` or end of file on the
   pipe requests the ordinary graceful shutdown; if that has not finished in
   5 s the process exits anyway (`shell_server.EXIT_GRACE_S`). A shell that

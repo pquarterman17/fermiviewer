@@ -35,6 +35,9 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   stays on screen frozen meanwhile. The server also exits as soon as the
   shell's pipe closes, so a crashed shell no longer leaves it running for up
   to two seconds.
+- Under the desktop shell the local server's access log goes to stderr (its
+  stdout is the shell's private pipe), so `cargo tauri dev` still shows the
+  requests.
 - CI now checks the desktop shell's Rust code on every pull request
   (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, on Ubuntu
   and Windows; macOS is added nightly). Before, it was compiled only when a

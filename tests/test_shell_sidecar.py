@@ -251,6 +251,10 @@ def test_sidecar_speaks_only_protocol_and_exits_with_its_shell(
     assert b"FermiViewer ->" not in everything  # the startup banner went to devnull
     # the noise maker ran both times and nothing it tried raised
     assert sidecar.noise_log.read_text().strip() == "done"
+    # the access log is not lost with stdout: it is on stderr, token-free
+    log = sidecar.stderr()
+    assert '"POST /api/desktop/dialog HTTP/1.1" 200' in log
+    assert TOKEN not in log
 
 
 def test_sidecar_exits_when_the_shell_dies_during_startup(sidecar: Sidecar) -> None:

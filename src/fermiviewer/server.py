@@ -415,10 +415,10 @@ def main() -> None:
     _auto_shutdown = dist is not None and not args.no_auto_shutdown
     from fermiviewer.logredact import uvicorn_log_config
 
+    # with the shell channel on, stdout is devnull: keep the access log
+    log_config = uvicorn_log_config(access_to_stderr=shell_streams is not None)
     server = uvicorn.Server(
-        uvicorn.Config(
-            get_app(), host=host, port=port, log_config=uvicorn_log_config()
-        )
+        uvicorn.Config(get_app(), host=host, port=port, log_config=log_config)
     )
     _server = server
     _start_parent_watch(args.parent_pid)
