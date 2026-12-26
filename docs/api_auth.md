@@ -302,8 +302,12 @@ title or a filter, and unknown fields are a 422.
 
 The Origin rule is stricter than the general guard, which lets a request with
 no Origin through: here the header must be present and name the server's own
-origin on the port the request arrived on (`security.is_own_origin`). A
-process that knows the token but is not the page (no Origin) is refused.
+origin on the port the request arrived on (`security.is_own_origin`). That
+stops browsers: a page on any other origin cannot forge the header. It does
+not stop a local process that holds the token, which can send whatever Origin
+it likes (the test suite and `tools/bundle/smoke_shell_channel.py` do exactly
+that). Such a process could already call every path-taking route; the token
+is the boundary against local processes, here as everywhere else.
 
 A dialog has no timeout: it stays open as long as the person leaves it. It
 runs on its own thread, so the event loop and the worker pool stay free. If
@@ -334,7 +338,10 @@ synchronously to choose between the native dialog and the typed path. It
 grants nothing; the route is still token- and Origin-checked. With the cookie
 present, a cancelled dialog does nothing and no typed-path prompt follows; a
 dialog that cannot be shown is reported in the status bar, again with no
-fallback prompt. File ▸ Open… and "Browse elsewhere…" also use the native
+fallback prompt. The cookie is only a hint: cookies are not scoped by port,
+so a page on another local port can plant one. The route then answers 404,
+and the page forgets the marker and asks the browser-tab way (the typed
+path, or the browser's file picker for File ▸ Open…). File ▸ Open… and "Browse elsewhere…" also use the native
 dialog there and open the chosen files by path (read in place, so a light
 project can reference them) instead of uploading them.
 

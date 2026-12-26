@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { attachShell, detachShell, fakeDialogRoute } from "../test/nativeShell";
 import {
+  NoShellError,
   nativeDialog,
   nativeShell,
   pickNativeFiles,
@@ -113,6 +114,62 @@ describe("withChosenPath", () => {
     expect((onError.mock.calls[0][0] as Error).message).toBe("no display");
     expect(onPath).not.toHaveBeenCalled();
     expect(prompt).not.toHaveBeenCalled();
+  });
+});
+
+// The marker is a readable cookie, and cookies are not scoped by port: a page
+// on another local port can plant one for this port. The server then has no
+// dialog route (404). That must cost one click at most, not the file commands.
+describe("a marker that no shell stands behind", () => {
+  const noRoute = () => ({ status: 404, detail: "Not Found" });
+
+  it("falls back to the typed path and forgets the marker", async () => {
+    attachShell();
+    const route = fakeDialogRoute(noRoute);
+    const prompt = vi.spyOn(window, "prompt").mockReturnValue("/typed/p.fvp");
+    const onPath = vi.fn();
+    const onError = vi.fn();
+    withChosenPath("open-project", "Open what?", onPath, onError);
+    await route.settled();
+    expect(prompt).toHaveBeenCalledWith("Open what?");
+    expect(onPath).toHaveBeenCalledWith("/typed/p.fvp");
+    expect(onError).not.toHaveBeenCalled();
+    expect(nativeShell()).toBeNull();
+
+    // the next use does not ask the server at all
+    withChosenPath("open-project", "Open what?", onPath, onError);
+    expect(route.fetch).toHaveBeenCalledTimes(1);
+    expect(prompt).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands a file pick to the caller's fallback", async () => {
+    attachShell();
+    const route = fakeDialogRoute(noRoute);
+    const open = vi.fn(() => Promise.resolve());
+    const onError = vi.fn();
+    const fallback = vi.fn();
+    pickNativeFiles(open, onError, fallback);
+    await route.settled();
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(nativeShell()).toBeNull();
+  });
+
+  it("rejects a bare dialog with a reason a person can act on", async () => {
+    attachShell();
+    fakeDialogRoute(noRoute);
+    await expect(nativeDialog("pick-folder")).rejects.toBeInstanceOf(NoShellError);
+    expect(nativeShell()).toBeNull();
+    attachShell();
+    await expect(nativeDialog("pick-folder")).rejects.toThrow(/type the path/);
+  });
+
+  it("keeps the marker through every other refusal", async () => {
+    attachShell();
+    fakeDialogRoute(() => ({ status: 409, detail: "another file dialog is already open" }));
+    await expect(nativeDialog("pick-folder")).rejects.not.toBeInstanceOf(NoShellError);
+    expect(nativeShell()).toBe("tauri");
   });
 });
 

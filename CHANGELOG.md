@@ -26,7 +26,8 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
   browser tab nothing changes. Set `FV_NATIVE_BRIDGE=0` to turn it off. The
   page still has no access to the shell: it asks the local server, which asks
   the shell over a private pipe (`docs/api_auth.md`, section 4). Ported from
-  quantized. Not yet run in a packaged Windows build.
+  quantized. Not yet run in a packaged Windows build. If the page is told of
+  a shell that is not there, it falls back to the typed path.
 
 ### Changed
 - Closing the desktop app now asks the local server to shut down and waits up

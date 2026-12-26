@@ -7,6 +7,12 @@
 // they did before (a typed path).
 //
 // The page has no Tauri IPC and never talks to the shell directly.
+//
+// The marker is only a hint. Cookies are not scoped by port, so a page on
+// another local port can plant one for this port; the server then has no
+// dialog route (404). `nativeDialog` forgets the marker when that happens and
+// rejects with `NoShellError`, and the helpers below fall back to what a
+// browser tab does.
 
 import { formatApiDetail } from "./api/transport";
 
@@ -50,10 +56,24 @@ export function nativeShell(): string | null {
   return null;
 }
 
+/** The marker said a shell is attached, but the server has no dialog route. */
+export class NoShellError extends Error {
+  constructor() {
+    super("No desktop shell is attached to this page; type the path instead.");
+    this.name = "NoShellError";
+  }
+}
+
+function forgetShell(): void {
+  document.cookie = `${shellCookieName()}=; Max-Age=0; SameSite=Strict; Path=/`;
+}
+
 /** Show one native dialog. Resolves to the chosen absolute path(s), or null
  *  when the person cancelled. Rejects when the dialog could not be shown
  *  (another one is already open, the shell went away): the caller reports
- *  that and does NOT fall back to asking some other way. */
+ *  that and does NOT fall back to asking some other way. The one exception
+ *  is `NoShellError` (no shell stands behind the marker, which is forgotten):
+ *  nothing was shown, so asking the browser-tab way is right. */
 export async function nativeDialog(
   kind: NativeDialogKind,
   options: NativeDialogOptions = {},
@@ -63,6 +83,10 @@ export async function nativeDialog(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ kind, ...options }),
   });
+  if (res.status === 404) {
+    forgetShell();
+    throw new NoShellError();
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -80,7 +104,8 @@ export async function nativeDialog(
 /** Ask for ONE path and hand it to `onPath`: the native dialog when a shell is
  *  attached, else `window.prompt(promptText)` exactly as before (and
  *  synchronously, inside the click). A cancelled dialog or an empty prompt
- *  does nothing. A dialog that fails goes to `onError`; no prompt follows. */
+ *  does nothing. A dialog that fails goes to `onError`; no prompt follows,
+ *  unless there turned out to be no shell at all (`NoShellError`). */
 export function withChosenPath(
   kind: NativeDialogKind,
   promptText: string,
@@ -88,26 +113,38 @@ export function withChosenPath(
   onError: (error: Error) => void,
   options?: NativeDialogOptions,
 ): void {
-  if (!nativeShell()) {
+  const typePath = () => {
     const typed = window.prompt(promptText);
     if (typed) onPath(typed);
+  };
+  if (!nativeShell()) {
+    typePath();
     return;
   }
   nativeDialog(kind, options)
     .then((paths) => {
       if (paths) onPath(paths[0]);
     })
-    .catch(onError);
+    .catch((error: Error) => {
+      if (error instanceof NoShellError) typePath();
+      else onError(error);
+    });
 }
 
 /** Pick image files with the native dialog and hand their paths to `open`
  *  (so they are read in place, not uploaded). Only call with a shell
- *  attached. Cancel does nothing; a failure goes to `onError`. */
+ *  attached. Cancel does nothing; a failure goes to `onError`. `noShell`, when
+ *  given, runs instead if there turned out to be no shell (the browser's own
+ *  file picker, say). */
 export function pickNativeFiles(
   open: (paths: string[]) => Promise<void>,
   onError: (error: Error) => void,
+  noShell?: () => void,
 ): void {
   nativeDialog("open-files")
     .then((paths) => (paths ? open(paths) : undefined))
-    .catch(onError);
+    .catch((error: Error) => {
+      if (noShell && error instanceof NoShellError) noShell();
+      else onError(error);
+    });
 }

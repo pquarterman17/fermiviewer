@@ -57,6 +57,32 @@ describe("MenuBar Open inside a desktop shell", () => {
     expect(click).not.toHaveBeenCalled(); // no second, browser picker
   });
 
+  it("falls back to the browser picker when no shell stands behind the marker", async () => {
+    attachShell();
+    const route = fakeDialogRoute(() => ({ status: 404, detail: "Not Found" }));
+    render(<MenuBar onFit={() => {}} onActualSize={() => {}} />);
+    const click = vi.spyOn(fileInput(), "click").mockImplementation(() => {});
+    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+    await route.settled();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(openPaths).not.toHaveBeenCalled();
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it("still offers the launch folder's files first", () => {
+    attachShell();
+    const route = fakeDialogRoute(() => ["/never"]);
+    const setFolderOpen = vi.fn();
+    useViewer.setState({
+      launchContext: { dir: "/data", files: [{ name: "a.dm4", path: "/data/a.dm4" }] },
+      setFolderOpen,
+    });
+    render(<MenuBar onFit={() => {}} onActualSize={() => {}} />);
+    fireEvent.keyDown(window, { key: "o", ctrlKey: true });
+    expect(setFolderOpen).toHaveBeenCalledWith(true);
+    expect(route.fetch).not.toHaveBeenCalled();
+  });
+
   it("opens nothing, and shows no browser picker, when the dialog is cancelled", async () => {
     attachShell();
     const route = fakeDialogRoute(() => null);

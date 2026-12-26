@@ -188,7 +188,11 @@ export default function MenuBar({
     const s = useViewer.getState();
     if ((s.launchContext?.files.length ?? 0) > 0) s.setFolderOpen(true);
     else if (nativeShell())
-      pickNativeFiles(s.openPaths, (e) => s.setStatus(e.message));
+      pickNativeFiles(
+        s.openPaths,
+        (e) => s.setStatus(e.message),
+        () => fileRef.current?.click(), // the marker lied: no shell
+      );
     else fileRef.current?.click();
   };
 
