@@ -292,10 +292,20 @@ jobs:
   # attached their signed updater bundles + .sig files to the Release. The
   # installed app's endpoint (releases/latest/download/latest.json) reads
   # this to discover + verify the newest build. Tag releases only.
+  #
+  # `!cancelled()`: runs once every installer leg has ENDED, also when one
+  # failed. Without a status function a job is skipped as soon as any needed
+  # job fails, so one failed or never-assigned leg (quantized lost two
+  # releases to a macOS runner GitHub never assigned) left the "latest"
+  # release without latest.json and broke the update check of every installed
+  # Windows app. Auto-update is Windows-only and the script below still fails
+  # when the Windows installer or its .sig is missing
+  # (tests/test_release_workflow.py runs it). "Re-run failed jobs" runs this
+  # and `checksums` again, so a late .dmg is added to SHA256SUMS.
   updater-manifest:
     name: updater manifest
     needs: installers
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - name: Generate and upload latest.json
@@ -326,10 +336,14 @@ jobs:
   # installers + latest.json have attached), so a download can be verified with
   # `sha256sum -c SHA256SUMS` in the directory it was saved to. Ported from
   # quantized. Tag releases only.
+  #
+  # Follows `updater-manifest` past a failed installer leg (`!cancelled()`),
+  # but only when latest.json was published: a status function drops the
+  # implicit "all needs succeeded", so that dependency is spelled out.
   checksums:
     name: checksums
     needs: [installers, updater-manifest]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ !cancelled() && needs.updater-manifest.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - name: Publish SHA256SUMS
