@@ -15,6 +15,19 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Native file dialogs in the desktop app.** In the installed app and in
+  `fv --desktop`, Save Project, Export Project Bundle, Open Project, Locate
+  Data Folder (File menu and the library's unavailable block), "Choose
+  folder…" in the Open-from-folder dialog and "Browse…" for the watch folder
+  now show the system file dialog instead of asking you to type a path.
+  File ▸ Open… and "Browse elsewhere…" open the chosen files by path there,
+  in place, instead of uploading them. A cancelled dialog does nothing. In a
+  browser tab nothing changes. Set `FV_NATIVE_BRIDGE=0` to turn it off. The
+  page still has no access to the shell: it asks the local server, which asks
+  the shell over a private pipe (`docs/api_auth.md`, section 4). Ported from
+  quantized. Not yet run in a packaged Windows build.
+
 ### Changed
 - Closing the desktop app now asks the local server to shut down and waits up
   to 3 s before ending it, instead of killing it at once. The server also

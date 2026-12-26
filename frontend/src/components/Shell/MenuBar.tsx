@@ -17,6 +17,7 @@ import {
   type ImageMeta,
 } from "../../lib/api";
 import { isRecording } from "../../lib/macro";
+import { nativeShell, pickNativeFiles } from "../../lib/nativeShell";
 import { BATCH_FILTERS } from "../../lib/transformTools";
 import { useCommands, type Action } from "../../store/commands";
 import { askParams } from "../../store/params";
@@ -181,9 +182,13 @@ export default function MenuBar({
   // Open: when launched from a folder of images, show that folder's
   // files (pre-pointed); otherwise the OS-native picker → multipart
   // upload. getState() so the ⌘O handler reads the live launch context.
+  // Inside a desktop shell the picker is the shell's native dialog and the
+  // files are opened by path, in place (lib/nativeShell.ts).
   const openFiles = () => {
     const s = useViewer.getState();
     if ((s.launchContext?.files.length ?? 0) > 0) s.setFolderOpen(true);
+    else if (nativeShell())
+      pickNativeFiles(s.openPaths, (e) => s.setStatus(e.message));
     else fileRef.current?.click();
   };
 

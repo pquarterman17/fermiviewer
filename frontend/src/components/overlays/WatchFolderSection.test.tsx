@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { attachShell, detachShell, fakeDialogRoute } from "../../test/nativeShell";
 
 import type { BatchRecipePreset } from "../../lib/batchRecipePresets";
 import WatchFolderSection from "./WatchFolderSection";
@@ -144,5 +146,40 @@ describe("WatchFolderSection — empty preset list hint", () => {
     render(<WatchFolderSection onDerived={() => undefined} />);
     await screen.findByLabelText("Folder to watch");
     expect(screen.queryByText(/No saved presets yet/)).toBeNull();
+  });
+});
+
+describe("WatchFolderSection — choosing the folder", () => {
+  afterEach(() => {
+    detachShell();
+    vi.unstubAllGlobals();
+  });
+
+  it("has only the typed path in a browser tab", async () => {
+    render(<WatchFolderSection onDerived={() => undefined} />);
+    await screen.findByLabelText("Folder to watch");
+    expect(screen.queryByRole("button", { name: "Browse…" })).toBeNull();
+  });
+
+  it("fills the folder from the native dialog inside a desktop shell", async () => {
+    attachShell();
+    const route = fakeDialogRoute(() => ["C:\\data\\incoming"]);
+    render(<WatchFolderSection onDerived={() => undefined} />);
+    const dir = (await screen.findByLabelText("Folder to watch")) as HTMLInputElement;
+    fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
+    await waitFor(() => expect(dir.value).toBe("C:\\data\\incoming"));
+    expect(route.kinds()).toEqual(["pick-folder"]);
+  });
+
+  it("keeps what was typed when the dialog is cancelled", async () => {
+    attachShell();
+    const route = fakeDialogRoute(() => null);
+    render(<WatchFolderSection onDerived={() => undefined} />);
+    const dir = (await screen.findByLabelText("Folder to watch")) as HTMLInputElement;
+    fireEvent.change(dir, { target: { value: "/typed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Browse…" }));
+    await act(() => route.settled());
+    expect(route.kinds()).toEqual(["pick-folder"]);
+    expect(dir.value).toBe("/typed");
   });
 });

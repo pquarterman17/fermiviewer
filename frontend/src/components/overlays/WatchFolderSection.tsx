@@ -11,6 +11,7 @@ import {
   type WatchStatus,
 } from "../../lib/api";
 import { loadBatchRecipePresets } from "../../lib/batchRecipePresets";
+import { nativeDialog, nativeShell } from "../../lib/nativeShell";
 import { allocateInputReferences } from "./BatchRecipeInputs";
 
 const POLL_MS = 1500;
@@ -217,6 +218,23 @@ export default function WatchFolderSection({
           placeholder="Folder path, e.g. C:\data\incoming"
           onChange={(event) => setDir(event.target.value)}
         />
+        {nativeShell() && (
+          <button
+            type="button"
+            className="fvd-btn"
+            disabled={busy || watching}
+            title="Pick the folder with the system dialog"
+            onClick={() => {
+              nativeDialog("pick-folder")
+                .then((picked) => {
+                  if (picked) setDir(picked[0]);
+                })
+                .catch((error: Error) => setMessage(error.message));
+            }}
+          >
+            Browse…
+          </button>
+        )}
         <span
           className="fvd-tool-wrap"
           data-tip={startReason ? "Start" : undefined}

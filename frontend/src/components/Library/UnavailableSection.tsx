@@ -19,6 +19,7 @@
 
 import { useMemo, useState } from "react";
 
+import { LOCATE_PROMPT, withChosenPath } from "../../lib/nativeShell";
 import { useViewer } from "../../store/viewer";
 import Icon from "../icons/Icon";
 
@@ -34,15 +35,18 @@ export default function UnavailableSection() {
   if (missing.length === 0) return null;
 
   const locate = () => {
-    const root = window.prompt(
-      "Folder the missing images are in now (every image under it is " +
-        "re-linked; repeat for samples that moved elsewhere):",
+    // a native folder dialog inside a desktop shell, a typed path otherwise
+    withChosenPath(
+      "pick-folder",
+      LOCATE_PROMPT,
+      (root) => {
+        setBusy(true);
+        locateData(root)
+          .catch((e: Error) => setStatus(e.message))
+          .finally(() => setBusy(false));
+      },
+      (e) => setStatus(e.message),
     );
-    if (!root) return;
-    setBusy(true);
-    locateData(root)
-      .catch((e: Error) => setStatus(e.message))
-      .finally(() => setBusy(false));
   };
 
   return (
