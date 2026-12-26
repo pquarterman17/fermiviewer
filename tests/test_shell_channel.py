@@ -101,6 +101,7 @@ def test_junk_and_unknown_lines_are_ignored(make_shell: Any) -> None:
     shell.send({"id": shell.requests[0]["id"], "paths": None})
     _join(thread)
     assert out[0] == {"id": 1, "paths": None}
+    assert type(out[0]["id"]) is int  # not the `true` line: True == 1 in Python
     assert shell.closes == []
 
 
@@ -115,6 +116,36 @@ def test_an_oversized_line_is_dropped_and_the_next_one_read(
     shell.send({"id": 1, "paths": None})
     _join(thread)
     assert out[0]["paths"] is None
+
+
+@pytest.mark.parametrize("size", [150, 200_000], ids=["one read", "many reads"])
+def test_an_oversized_line_is_dropped_even_when_it_is_a_valid_reply(
+    make_shell: Any, monkeypatch: pytest.MonkeyPatch, size: int
+) -> None:
+    """The limit is on the line, however it arrives: in one read (shorter
+    than the read chunk) or across many. Dropping it must be observable, so
+    the over-long line is a reply the channel would otherwise accept."""
+    monkeypatch.setattr(sc, "MAX_LINE_BYTES", 100)
+    shell = make_shell()
+    thread, out = _in_thread(lambda: shell.channel.request("x", {}))
+    shell.wait_request()
+    shell.send(b'{"id":1,"paths":null,"pad":"' + b"a" * size + b'"}\n')
+    shell.send({"id": 1, "paths": ["/the/real/reply"]})
+    _join(thread)
+    assert out[0]["paths"] == ["/the/real/reply"]
+
+
+def test_a_line_of_exactly_the_limit_is_read(
+    make_shell: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line = b'{"id":1,"paths":null,"pad":"' + b"a" * 40 + b'"}'
+    monkeypatch.setattr(sc, "MAX_LINE_BYTES", len(line))
+    shell = make_shell()
+    thread, out = _in_thread(lambda: shell.channel.request("x", {}))
+    shell.wait_request()
+    shell.send(line + b"\n")
+    _join(thread)
+    assert out[0]["paths"] is None and "pad" in out[0]
 
 
 def test_error_reply_raises(make_shell: Any) -> None:

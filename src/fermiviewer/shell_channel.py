@@ -182,6 +182,8 @@ class ShellChannel:
                     del buffer[: end + 1]
                     if oversized:
                         oversized = False  # the tail of a discarded line
+                    elif len(line) > MAX_LINE_BYTES:
+                        pass  # over the limit, though it arrived in few reads
                     elif self._dispatch(line):
                         reason = "shutdown"
                         return
