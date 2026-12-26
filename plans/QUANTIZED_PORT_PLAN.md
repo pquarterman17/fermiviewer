@@ -289,6 +289,20 @@ All on branch `claude/nice-heisenberg-v44guk`, 2026-11-28. Each item has a test 
 
 # Round 3
 
+Booked and implemented 2026-12-26 from quantized PRs #1596–#2116 (about 510 merged since round 2; the rest is Origin, plot, worksheet and redesign work with no FermiViewer analogue). Released as v0.13.0.
+
+| Item | quantized | Outcome |
+|---|---|---|
+| jsdom 31.3 test setup, Dependabot hold lifted | #1958 | Done |
+| `latest.json` published when one installer leg fails | #2011 | Done; not yet run on GitHub Actions for a tag |
+| Rust CI job (`fmt`, `clippy`, `test`) | #2023 step 1 | Done |
+| Native file dialogs over the sidecar pipe | #2023, #2035 | Code complete, owner acceptance owed (below) |
+| Graceful sidecar shutdown, opt-in close question | #2023 step 6, #2112 | Code complete, owner acceptance owed (below) |
+| Sleeping or discarded tab keeps the server (24 h) | #2084 | Done; checked in Chrome only |
+| Focus after a menu command; Delete acts on the shown selection | #2106 | Two defects fixed; tool-window Enter/Escape did not reproduce (regression tests kept) |
+
+Open decisions for the owner: the close question is opt-in and off; a dialog opened from a menu now returns focus to the stage, not the menu title (revert `8f459c9` alone to undo); a tab navigated away keeps the server for 24 h; a failed update install restarts the app.
+
 ## Native file dialogs (quantized #2023, #2035) — code complete, owner acceptance owed
 
 Design and threat notes: `docs/api_auth.md` section 4. Exercised so far: unit
